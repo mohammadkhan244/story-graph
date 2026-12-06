@@ -134,9 +134,9 @@ export default function MapView({ id }) {
 
         {storyCount > 0 && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-            <label className="check" style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0, fontSize: 13 }}>
+            <label className="check" style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0, fontSize: 13, minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
               <input type="checkbox" checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} />
-              Show all arrows
+              {showArrows ? 'Hide where people want to be' : 'See where people want to be'}
             </label>
           </div>
         )}
