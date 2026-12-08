@@ -53,4 +53,10 @@ export const testimonials = [
     role: "Strategist + designer",
     featured: true,
   },
+  {
+    quote: "I really appreciated the map of everyone's answers and the ability to manipulate our answers depending on where we wanted to land. It was a great way to see what steps I had to take to enable a more intentional future.",
+    name: "Jasmine Ibrahim",
+    role: "Founder, WithJasmine LLC",
+    featured: true,
+  },
 ];
