@@ -51,12 +51,14 @@ export const testimonials = [
     quote: "A low-pressure way to write a short story/snippet and see where your imagination takes you, being a writer isn't required",
     name: "Skipper Chong Warson",
     role: "Strategist + designer",
+    photo: "/testimonials/skipper-chong-warson.png",
     featured: true,
   },
   {
     quote: "I really appreciated the map of everyone's answers and the ability to manipulate our answers depending on where we wanted to land. It was a great way to see what steps I had to take to enable a more intentional future.",
     name: "Jasmine Ibrahim",
     role: "Founder, WithJasmine LLC",
+    photo: "/testimonials/jasmine-ibrahim.jpg",
     featured: true,
   },
 ];
