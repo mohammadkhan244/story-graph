@@ -47,4 +47,17 @@ export const testimonials = [
     photo: "/testimonials/sheli-francis.jpg",
     featured: true,
   },
+  {
+    quote: "The workshop creates space for you to write before you've worked everything out - which, for someone who analyses everything, is quite an achievement.",
+    name: "Sheli Francis",
+    role: "Founder of Inner Echo | Voice & Emotion Interpretation",
+    photo: "/testimonials/sheli-francis.jpg",
+    featured: true,
+  },
+  {
+    quote: "A low-pressure way to write a short story/snippet and see where your imagination takes you, being a writer isn't required",
+    name: "Skipper Chong Warson",
+    role: "Strategist + designer",
+    featured: true,
+  },
 ];

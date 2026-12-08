@@ -434,7 +434,7 @@ footer.foot { max-width: 1000px; margin: 70px auto 0; padding-top: 24px; display
 }
 .tm-photo-initials {
   display: flex; align-items: center; justify-content: center;
-  font: 700 20px var(--body); color: var(--frame);
+  background: var(--sage); font: 700 20px var(--body); color: var(--ink);
 }
 
 .tm-name {
