@@ -41,13 +41,6 @@ export const testimonials = [
     featured: true,
   },
   {
-    quote: "You took me out of my analytical brain almost instantaneously. And I didn't go back into it for the whole session.",
-    name: "Sheli Francis",
-    role: "Workshop participant · Voice-Language Analysis tool",
-    photo: "/testimonials/sheli-francis.jpg",
-    featured: true,
-  },
-  {
     quote: "The workshop creates space for you to write before you've worked everything out - which, for someone who analyses everything, is quite an achievement.",
     name: "Sheli Francis",
     role: "Founder of Inner Echo | Voice & Emotion Interpretation",
