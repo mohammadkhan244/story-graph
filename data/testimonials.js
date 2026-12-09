@@ -61,4 +61,10 @@ export const testimonials = [
     photo: "/testimonials/jasmine-ibrahim.jpg",
     featured: true,
   },
+  {
+    quote: "I was surprised that I was left of center on the “AI steers / I steer” map. I let AI handle the coffee and the calendar, and I write my own fiction. Mo’s ten-minute story exercise showed me exactly where I draw that line, and how far the chores side had crept.",
+    name: "Johne Cook",
+    role: "Novelist",
+    featured: true,
+  },
 ];
