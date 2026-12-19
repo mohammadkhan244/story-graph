@@ -82,16 +82,27 @@ export default function Home() {
       </p>
       <section className="home-head">
         <h1>Test a big decision<br /><span style={{color:"var(--sage)"}}>before you have to live with it.</span></h1>
-        <p className="home-subline">A 10-minute writing exercise that shows what spreadsheets miss.</p>
+        <p className="home-subline">A 10-minute writing exercise to break tunnel vision.</p>
+        <button
+          type="button"
+          className="btn-pick"
+          onClick={() => {
+            const el = document.getElementById('pick-deck');
+            if (!el) return;
+            el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+          }}
+        >
+          Pick a decision
+        </button>
         <ol className="howto" aria-label="How it works">
           <li><span className="howto-n">1</span><strong>Pick a decision</strong></li>
           <li><span className="howto-n">2</span><strong>Write for 10 minutes</strong></li>
           <li><span className="howto-n">3</span><strong>See where you land</strong></li>
         </ol>
-        <p className="howto-example">A founder planning a move abroad wrote a day in his new city. The loneliness he was leaving showed up in the story anyway.</p>
+        <p className="howto-example">He planned a move to be closer to friends. Writing a day there showed him what he'd left out: his family. So he planned a visit home every quarter.</p>
       </section>
       <TestimonialsFeatured />
-      <h2 className="pick-head">What decision are you facing?</h2>
+      <h2 id="pick-deck" className="pick-head">What decision are you facing?</h2>
       {err && <p className="warn center">{err}</p>}
       {!data && !err && <p className="note center">Shuffling the deck…</p>}
       {cur && (
