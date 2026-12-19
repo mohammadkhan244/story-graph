@@ -567,6 +567,64 @@ footer.foot { max-width: 1000px; margin: 70px auto 0; padding-top: 24px; display
   .deck > div .pcard { --tilt: 0deg; transform: none !important; }
 }
 
+/* ---------- FictioneeringBlock ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
+.fic-row { max-width: 1120px; margin: 48px auto; }
+.fic-block {
+  background: #344245;
+  border: 1px solid #8d9d9d;
+  border-radius: 12px;
+  padding: 32px 36px;
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+.fic-text { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; }
+.fic-heading { font: 400 22px/1.25 var(--title); margin: 0 0 2px; color: #fffdf6; }
+.fic-desc { font: 400 15px/1.55 var(--body); margin: 0; color: #d4dfdc; }
+.fic-form-wrap { flex: 0 0 auto; width: min(420px, 100%); }
+.ficblock-form {
+  display: flex;
+  border-radius: 999px;
+  border: 1px solid #8d9d9d;
+  overflow: hidden;
+  height: 52px;
+  max-width: 420px;
+}
+.ficblock-form:focus-within { box-shadow: 0 0 0 2px var(--paper); }
+.ficblock-email {
+  flex: 1;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 20px !important;
+  font: 400 16px/1 var(--body) !important;
+  color: var(--paper);
+  outline: none;
+}
+.ficblock-email::placeholder { color: var(--muted); }
+.ficblock-btn {
+  flex-shrink: 0;
+  background: #f7eec3;
+  color: #0c1012;
+  font: 600 15px/1 var(--body);
+  border: none;
+  border-radius: 0;
+  height: 100%;
+  padding: 0 22px;
+  cursor: pointer;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background .15s;
+  min-height: unset;
+}
+.ficblock-btn:hover:not(:disabled) { background: #fffdf6; transform: none; }
+@media (max-width: 760px) {
+  .fic-block { flex-direction: column; padding: 24px 20px; gap: 20px; }
+  .fic-form-wrap { width: 100%; }
+  .ficblock-form { max-width: 100%; }
+}
+
 /* ---------- mobile helpers (default: hidden until breakpoint) ---------- */
 .draw-mobile-hint { display: none; }
 .map-toggle { display: none; }

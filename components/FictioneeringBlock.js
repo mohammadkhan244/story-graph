@@ -1,44 +1,49 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 export default function FictioneeringBlock({ prefillEmail = '' }) {
-  const [loaded, setLoaded] = useState(false);
-  const [timedOut, setTimedOut] = useState(false);
+  const [email, setEmail] = useState(prefillEmail);
+  const editedRef = useRef(false);
 
   useEffect(() => {
-    const t = setTimeout(() => { if (!loaded) setTimedOut(true); }, 6000);
-    return () => clearTimeout(t);
-  }, [loaded]);
-
-  const subUrl = 'https://fictioneering-newsletter.themohammadkhan.com/subscribe?utm_source=story-map'
-    + (prefillEmail ? `&email=${encodeURIComponent(prefillEmail)}` : '');
+    if (!editedRef.current) setEmail(prefillEmail);
+  }, [prefillEmail]);
 
   return (
-    <div style={{ background: '#344245', border: '1px solid #8d9d9d', borderRadius: 12, padding: '24px 20px' }}>
-      <span style={{ fontFamily: 'var(--labelf)', textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: 11, color: '#afbeb1', display: 'block', marginBottom: 8 }}>Fictioneering</span>
-      <p style={{ fontFamily: 'var(--title)', fontWeight: 400, fontSize: 22, lineHeight: 1.25, margin: '0 0 6px', color: '#fffdf6' }}>Learn how to apply your story.</p>
-      <p style={{ fontFamily: 'var(--body)', fontSize: 15, margin: '0 0 16px', color: '#d4dfdc', lineHeight: 1.55 }}>Weekly essays on using fiction to make real decisions. Free.</p>
-      {timedOut ? (
-        <a href={subUrl} target="_blank" rel="noreferrer" style={{ color: '#afbeb1', textDecoration: 'underline', fontSize: 15 }}>Subscribe on Substack →</a>
-      ) : (
-        <>
-          <div style={{ overflow: 'hidden' }}>
-            <iframe
-              src="https://fictioneering-newsletter.themohammadkhan.com/embed?transparent=1"
-              title="Subscribe to Fictioneering"
-              loading="lazy"
-              scrolling="no"
-              style={{ border: 0, background: 'transparent', width: '100%', maxWidth: 480, height: 110, display: 'block' }}
-              onLoad={() => setLoaded(true)}
-            />
-          </div>
-          {!loaded && (
-            <p style={{ textAlign: 'center', marginTop: 8, fontSize: 13 }}>
-              <a href={subUrl} target="_blank" rel="noreferrer" style={{ color: '#afbeb1', textDecoration: 'underline' }}>Subscribe on Substack →</a>
-            </p>
-          )}
-        </>
-      )}
+    <div className="fic-block">
+      <div className="fic-text">
+        <span className="kicker">Fictioneering</span>
+        <p className="fic-heading">Learn how to apply your story.</p>
+        <p className="fic-desc">Weekly essays on using fiction to make real decisions. Free.</p>
+      </div>
+      <div className="fic-form-wrap">
+        <form
+          method="post"
+          target="_blank"
+          rel="noopener"
+          action="https://fictioneering-newsletter.themohammadkhan.com/api/v1/free?nojs=true"
+          className="ficblock-form"
+        >
+          <input type="hidden" name="first_url" value="https://fictioneering-newsletter.themohammadkhan.com/?utm_source=story-map" />
+          <input type="hidden" name="source" value="subscribe-page" />
+          <label htmlFor="fic-email" className="sr-only">Your email address</label>
+          <input
+            id="fic-email"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="Your email address"
+            className="ficblock-email"
+            value={email}
+            onChange={(e) => { editedRef.current = true; setEmail(e.target.value); }}
+          />
+          <button type="submit" className="ficblock-btn">
+            Subscribe
+            <span className="sr-only"> (opens in a new tab)</span>
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

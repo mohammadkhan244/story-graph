@@ -981,6 +981,47 @@ export default function Flow({ mode, id }) {
                 </div>
               </div>
             )}
+            {/* Comparison card — full width, under the map */}
+            {!isMidR2 && stage === 'end' && mine2 && mine && (
+              <div style={{ marginTop: 12 }}>
+                {(() => {
+                  const flip = mine2.story?.flip;
+                  const retryFlip = async () => {
+                    setFlipLoading(true); setFlipError(false);
+                    try {
+                      const r = await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, retry_flip: true }) });
+                      const j = await r.json();
+                      if (j.flip) { const upd = { ...mine2, story: { ...mine2.story, flip: j.flip } }; setMine2(upd); ls.set(mine2Key, upd); }
+                      else setFlipError(true);
+                    } catch { setFlipError(true); }
+                    finally { setFlipLoading(false); }
+                  };
+                  if (flipLoading) return <div key="fl" className="flip-wrap"><div className="flip-loading">Comparing your two stories…</div></div>;
+                  if (!flip || flipError) return (
+                    <div key="fe" className="flip-wrap">
+                      <div className="flip-error">
+                        <span className="note">Couldn't compare. Try again</span>
+                        <button type="button" className="quiet" onClick={retryFlip}>Retry</button>
+                      </div>
+                    </div>
+                  );
+                  return (
+                    <div key="ft" className="flip-wrap">
+                      <div className="flip-table">
+                        <div className="flip-col">
+                          <p className="flip-col-head">Showed up in both</p>
+                          <ul>{(flip.survived || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
+                        </div>
+                        <div className="flip-col">
+                          <p className="flip-col-head">Only when you hit the goal</p>
+                          <ul>{(flip.disappeared || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
           </div>
           <div className="side">
             {isMidR2 && (
@@ -1057,43 +1098,6 @@ export default function Flow({ mode, id }) {
 
             {!isMidR2 && stage === 'end' && (
               <div className="stack">
-                {/* Round comparison table (R2 participants with an R1 story only, never public) */}
-                {mine2 && mine && (() => {
-                  const flip = mine2.story?.flip;
-                  const retryFlip = async () => {
-                    setFlipLoading(true); setFlipError(false);
-                    try {
-                      const r = await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, retry_flip: true }) });
-                      const j = await r.json();
-                      if (j.flip) { const upd = { ...mine2, story: { ...mine2.story, flip: j.flip } }; setMine2(upd); ls.set(mine2Key, upd); }
-                      else setFlipError(true);
-                    } catch { setFlipError(true); }
-                    finally { setFlipLoading(false); }
-                  };
-                  if (flipLoading) return <div key="fl" className="flip-wrap"><div className="flip-loading">Comparing your two stories…</div></div>;
-                  if (!flip || flipError) return (
-                    <div key="fe" className="flip-wrap">
-                      <div className="flip-error">
-                        <span className="note">Couldn't compare. Try again</span>
-                        <button type="button" className="quiet" onClick={retryFlip}>Retry</button>
-                      </div>
-                    </div>
-                  );
-                  return (
-                    <div key="ft" className="flip-wrap">
-                      <div className="flip-table">
-                        <div className="flip-col">
-                          <p className="flip-col-head">Showed up in both</p>
-                          <ul>{(flip.survived || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
-                        </div>
-                        <div className="flip-col">
-                          <p className="flip-col-head">Only when you hit the goal</p>
-                          <ul>{(flip.disappeared || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
                 {/* Questions appear first, as swipeable cards, before analysis/email */}
                 {!qCardDismissed && (myQsLoading || myQs.length > 0) && (
                   <div className="qcard" key={myQsLoading ? 'loading' : qi}>
@@ -1249,7 +1253,6 @@ export default function Flow({ mode, id }) {
                     </div>
                   </div>
                 )}
-                {mine && <FictioneeringBlock prefillEmail={emailAddr} />}
               </div>
             )}
 
@@ -1283,6 +1286,7 @@ export default function Flow({ mode, id }) {
           </div>
         </section>
       )}
+      {stage === 'end' && mine && <div className="fic-row"><FictioneeringBlock prefillEmail={emailAddr} /></div>}
       {stage === 'end' && <><TestimonialsFeatured /><TestimonialsWall /></>}
     </main>
   );
