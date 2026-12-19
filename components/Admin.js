@@ -418,6 +418,10 @@ export default function Admin() {
                   )}
                   <div className="row">
                     <button className="ghost" disabled={busy} onClick={() => {
+                      if (form.twoRounds && !form.rounds[1]?.prompt?.trim()) {
+                        say('Add a Round 2 prompt.', true);
+                        return;
+                      }
                       const body = {
                         title: form.title, prompt: form.prompt,
                         signals: textToSignals(form.signals),
@@ -640,7 +644,7 @@ export default function Admin() {
                   </label>
                   <button type="button" className="ghost" style={{ fontSize: 13 }} onClick={async () => {
                     if (!testMode) { await api('/api/admin/test-mode', 'POST', { on: true }); setTestMode(true); sessionStorage.setItem('sm_test', '1'); }
-                    window.open(link, '_blank');
+                    window.open(`${link}?test=1`, '_blank');
                   }}>Write a test story →</button>
                   <button type="button" className="ghost" style={{ fontSize: 13 }}
                     disabled={!stories.some((st) => st.shared)}

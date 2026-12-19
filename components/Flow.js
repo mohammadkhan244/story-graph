@@ -150,11 +150,13 @@ function genPid() { return Math.random().toString(36).slice(2, 8) + Math.random(
 export default function Flow({ mode, id }) {
   const isSession = mode === 'session';
   const base = isSession ? `/api/sessions/${id}` : `/api/p/${id}`;
-  const mineKey = `sm-mine-${mode}-${id}`;
-  const draftKey = `sm-draft-${mode}-${id}`;
-  const mine2Key = `sm-mine2-${mode}-${id}`;
-  const draft2Key = `sm-draft-r2-${mode}-${id}`;
-  const pidKey = `sm_pid_${id}`;
+  const testParam = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('test') === '1';
+  const keySuffix = testParam ? '-test' : '';
+  const mineKey = `sm-mine-${mode}-${id}${keySuffix}`;
+  const draftKey = `sm-draft-${mode}-${id}${keySuffix}`;
+  const mine2Key = `sm-mine2-${mode}-${id}${keySuffix}`;
+  const draft2Key = `sm-draft-r2-${mode}-${id}${keySuffix}`;
+  const pidKey = `sm_pid_${id}${keySuffix}`;
 
   const [s, setS] = useState(null);
   const [map, setMap] = useState(null);
@@ -212,6 +214,7 @@ export default function Flow({ mode, id }) {
   const [r1Expanded, setR1Expanded] = useState(false);
   const [flipLoading, setFlipLoading] = useState(false);
   const [flipError, setFlipError] = useState(false);
+  const [r2Open, setR2Open] = useState(false); // R2 started while user is mid-R1 or on map
   const recRef = useRef(null);
   const taRef = useRef(null);
   const mapRef = useRef(null);
@@ -233,6 +236,12 @@ export default function Flow({ mode, id }) {
   }
 
   useEffect(() => {
+    // ?test=1: use separate storage keys and always start fresh
+    if (testParam) {
+      sessionStorage.setItem('sm_test', '1');
+      setTestMode(true);
+      ls.del(mineKey); ls.del(draftKey); ls.del(mine2Key); ls.del(draft2Key);
+    }
     load().then((j) => {
       const m = ls.get(mineKey);
       const d = ls.get(draftKey);
@@ -263,15 +272,21 @@ export default function Flow({ mode, id }) {
         }
         if (!(sess.status === 'open')) { setStage('closed'); return; }
         if (isTR && (sess.currentRound || 1) === 2) {
-          // Fresh visitor, server already in R2
+          // Fresh visitor or reload in R2: if they have R1 draft text, stay on write with r2Open warning
           setClientRound(2); clientRoundRef.current = 2;
-          const d2 = ls.get(draft2Key);
-          if (d2?.text) setR2Text(d2.text);
-          setStage('write2');
+          if (d && d.text) {
+            setContext(d.context || ''); setSignal(d.signal || null); setText(d.text || ''); setStartedAt(d.startedAt || null);
+            setR2Open(true);
+            setStage('write');
+          } else {
+            const d2 = ls.get(draft2Key);
+            if (d2?.text) setR2Text(d2.text);
+            setStage('write2');
+          }
           return;
         }
         if (d) { setContext(d.context || ''); setSignal(d.signal || null); setText(d.text || ''); setStartedAt(d.startedAt || null); }
-        const needsScene = (sess.ask && !d?.context) || (sess.signals && sess.signals.length && !d?.signal);
+        const needsScene = !testParam && ((sess.ask && !d?.context) || (sess.signals && sess.signals.length && !d?.signal));
         setStage(d && d.text ? 'write' : needsScene ? 'scene' : 'write');
         return;
       }
@@ -284,7 +299,7 @@ export default function Flow({ mode, id }) {
       } else if (d) {
         setContext(d.context || ''); setSignal(d.signal || null);
       }
-      const needsScene = sess.ask || (sess.signals && sess.signals.length);
+      const needsScene = !testParam && (sess.ask || (sess.signals && sess.signals.length));
       setStage(needsScene ? 'scene' : 'write');
     }).catch((e) => setErr(String(e.message || e)));
     const t = setInterval(() => setNow(Date.now()), 500);
@@ -314,7 +329,9 @@ export default function Flow({ mode, id }) {
 
   /* sessions: wait for open/map (closed/waiting) and sync timer + round transitions */
   useEffect(() => {
-    if (!isSession || !['closed', 'waiting', 'write', 'write2'].includes(stage)) return;
+    if (!isSession) return;
+    const extended = isTwoRound && !mine2 && ['scene', 'name', 'placing', 'map', 'think', 'end'].includes(stage);
+    if (!['closed', 'waiting', 'write', 'write2'].includes(stage) && !extended) return;
     if (stage !== 'write' && stage !== 'write2') { lastEndsAt.current = undefined; lastPausedAt.current = undefined; }
     const t = setInterval(() => load().then((j) => {
       const sess = j.session;
@@ -325,11 +342,18 @@ export default function Flow({ mode, id }) {
         setClientRound(2);
         const label = sess.rounds?.[1]?.label;
         showBanner(label ? `Round 2: ${label}` : 'Round 2');
-        setStage((prev) => !['write2', 'name2', 'placing2'].includes(prev) ? 'write2' : prev);
+        setR2Open(true);
+        setStage((prev) => {
+          if (['write2', 'name2', 'placing2'].includes(prev)) return prev;
+          // Mid-R1 write or on map: keep stage, r2Open warning handles display
+          if (['write', 'name', 'placing', 'map', 'think', 'end'].includes(prev)) return prev;
+          // closed, waiting, scene → go straight to write2
+          return 'write2';
+        });
         return;
       }
       if (stage === 'closed' && sess.status === 'open') setStage(sess.ask || (sess.signals || []).length ? 'scene' : 'write');
-      if (stage === 'waiting' && j.map) { setReveal(true); setStage('map'); }
+      if (stage === 'waiting' && j.map) { setReveal(true); setRoundFilter('both'); setStage('map'); }
       if (stage === 'write') {
         if (lastEndsAt.current === undefined) {
           lastEndsAt.current = sess.endsAt; lastPausedAt.current = sess.pausedAt;
@@ -396,6 +420,15 @@ export default function Flow({ mode, id }) {
       const m = { story: j.story, token: j.token };
       ls.set(mineKey, m); ls.del(draftKey); setMine(m); setResumeMode(false); setPastMine(null);
       if (j.warning) setMsg(j.warning);
+      // If R2 is already open when R1 is submitted, go directly to write2
+      if (isTwoRound && clientRoundRef.current === 2) {
+        const d2 = ls.get(draft2Key);
+        if (d2?.text) setR2Text(d2.text);
+        setR2Shared(m.story?.shared ?? false);
+        setR2Open(false);
+        setStage('write2');
+        return;
+      }
       if (j.map) { setMap(j.map); setReveal(true); setTimeout(() => setStage('map'), 900); }
       else setStage('waiting');
     } catch (e) { setMsg(String(e.message || e)); setStage('name'); }
@@ -415,6 +448,7 @@ export default function Flow({ mode, id }) {
       const m2 = { story: j.story, token: j.token };
       ls.set(mine2Key, m2); ls.del(draft2Key); setMine2(m2);
       if (j.warning) setMsg(j.warning);
+      setRoundFilter('both');
       if (j.map) { setMap(j.map); setReveal(true); setTimeout(() => setStage('map'), 900); }
       else setStage('waiting');
     } catch (e) { setMsg(String(e.message || e)); setStage('name2'); }
@@ -598,11 +632,14 @@ export default function Flow({ mode, id }) {
 
   const stepIdx = { scene: 0, write: 1, name: 2, placing: 2, waiting: 3, map: 3, think: 4, end: 4, write2: 1, name2: 2, placing2: 2 }[stage] ?? 0;
   const lead = leadLine(s, context, signal);
+  const r1Lead = isTwoRound && s.rounds?.[0]?.prompt ? s.rounds[0].prompt : lead;
   const slug = s.cardSlug || s.slug || 'keep-circling';
   const dec = decision(s.cardSlug || s.slug, s.title);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const drift = DRIFT.test(text.slice(-180));
   const { tags, shape } = signalColors(points);
+  // Between rounds: R2 started but user hasn't submitted R2 yet
+  const isMidR2 = isTwoRound && clientRound === 2 && !!mine && !mine2;
 
   return (
     <main className="flow">
@@ -685,15 +722,26 @@ export default function Flow({ mode, id }) {
 
       {stage === 'write' && (
         <section className="stage">
+          {r2Open && (
+            <div className="timer-banner" role="status" style={{ marginBottom: 10, background: 'var(--frame)' }}>
+              Round 2 is open. Finish story 1 in the next 2 minutes.
+              {text.trim().length >= 20 && (
+                <button type="button" className="textlink" style={{ marginLeft: 12, fontSize: 13 }}
+                  onClick={() => { setR2Open(false); if (!mine) { const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text); setStage('write2'); } }}>
+                  Write story 2 →
+                </button>
+              )}
+            </div>
+          )}
           <div className="stage-head" style={{ marginBottom: 10 }}>
             {(s.bigQuestion || dec.q) && <p className="kicker">{s.bigQuestion || dec.q}</p>}
             {(() => {
-              if (!lead) return null;
-              const raw = lead.split('. ');
+              if (!r1Lead) return null;
+              const raw = r1Lead.split('. ');
               const parts = raw.length > 1
                 ? raw.map((p, i) => i < raw.length - 1 ? p + '.' : p).filter(Boolean)
-                : [lead];
-              if (parts.length <= 1) return <p className="scene">{lead}</p>;
+                : [r1Lead];
+              if (parts.length <= 1) return <p className="scene">{r1Lead}</p>;
               return (
                 <div className="scene-block">
                   {parts.map((line, i) => <p key={i} className={i === 0 ? 'scene scene-ctx' : 'scene'}>{line}</p>)}
@@ -716,6 +764,14 @@ export default function Flow({ mode, id }) {
             <div className="center" style={{ marginTop: 26, gap: 14 }}>
               <button className="big primary" type="button" onClick={startWriting}>Start my {minutes} minutes</button>
               <button type="button" className="textlink" onClick={toggleMic}>Or speak it instead 🎙</button>
+              {testMode && (
+                <button type="button" className="quiet" onClick={() => {
+                  const story = TEST_STORIES[fillIdx % TEST_STORIES.length];
+                  setText(story);
+                  setFillIdx((f) => f + 1);
+                  setStartedAt(Date.now());
+                }}>Fill with a sample story</button>
+              )}
             </div>
           ) : (
             <>
@@ -749,6 +805,11 @@ export default function Flow({ mode, id }) {
 
       {stage === 'name' && (
         <section className="stage narrow">
+          {r2Open && (
+            <div className="timer-banner" role="status" style={{ marginBottom: 10, background: 'var(--frame)' }}>
+              Round 2 is open. Finish story 1 in the next 2 minutes.
+            </div>
+          )}
           <div className="stage-head">
             <h3>Give this future a name.</h3>
             <p className="sub">Three to five words. What you'd call this world.</p>
@@ -802,9 +863,24 @@ export default function Flow({ mode, id }) {
           </div>
           {timerBanner && <div className="timer-banner" role="status" aria-live="polite">{timerBanner}</div>}
           <div className="writebar">
-            <span className="note">{r2Text.trim() ? r2Text.trim().split(/\s+/).length : 0} words</span>
-            <button type="button" className={'quiet mic' + (listening ? ' live' : '')} onClick={() => toggleMic(true)}>{listening ? 'Listening… tap to stop' : 'Speak 🎙'}</button>
+            <span className={'timer' + (!isPaused && end && left < 60000 ? ' low' : '') + (isPaused ? ' paused' : '')} aria-live="off">
+              {isPaused ? '⏸ ' + mmss(left) : over ? '00:00' : mmss(left)}
+            </span>
+            <span className="row">
+              <span className="note">{r2Text.trim() ? r2Text.trim().split(/\s+/).length : 0} words</span>
+              <button type="button" className={'quiet mic' + (listening ? ' live' : '')} onClick={() => toggleMic(true)}>{listening ? 'Listening… tap to stop' : 'Speak 🎙'}</button>
+            </span>
           </div>
+          {testMode && (
+            <div style={{ marginTop: 4, textAlign: 'center' }}>
+              <button type="button" className="quiet" onClick={() => {
+                const story = TEST_STORIES[fillIdx % TEST_STORIES.length];
+                setR2Text(story);
+                setR2Headline('The quiet pivot');
+                setFillIdx((f) => f + 1);
+              }}>Fill with a sample story</button>
+            </div>
+          )}
           {mine && (
             <details className="r1-collapse" open={r1Expanded} onToggle={(e) => setR1Expanded(e.currentTarget.open)}>
               <summary>Your first story</summary>
@@ -871,14 +947,14 @@ export default function Flow({ mode, id }) {
               <StoryMap axes={map.axes} quads={map.quads} quadrants={map.quadrants} points={displayPoints} background={map.background || []}
                 youId={mine && mine.story.id} youId2={mine2 && mine2.story.id} selId={peek} reveal={reveal}
                 onSelect={(pid) => setPeek(pid === peek ? null : pid)}
-                arrowFor={drawing && mine ? mine.story.id : null} onArrow={setArrow}
+                arrowFor={!isMidR2 && drawing && mine ? mine.story.id : null} onArrow={setArrow}
                 pastArrowEnds={pastArrows.length ? pastArrows : undefined}
                 sessionRoles={s && s.roles} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 4px 2px', flexWrap: 'wrap' }}>
               <p style={{ font: '12px var(--body)', color: 'var(--sage)', margin: 0 }}>● You  → where you'd rather be</p>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                {(stage === 'think' || stage === 'end') && mine && me && me.x != null && (
+                {!isMidR2 && (stage === 'think' || stage === 'end') && mine && me && me.x != null && (
                   <button type="button" className="textlink" onClick={tryAnotherDirection}>Redraw arrow ↺</button>
                 )}
                 {(stage === 'think' || stage === 'end') && (
@@ -889,14 +965,14 @@ export default function Flow({ mode, id }) {
               </div>
             </div>
             {/* End-stage secondary links: small, under the map */}
-            {stage === 'end' && (
+            {!isMidR2 && stage === 'end' && (
               <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 10, flexWrap: 'wrap' }}>
                 {!isSession && <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={restart}>Write another ↺</button>}
                 <a className="textlink" style={{ fontSize: 13 }} href="/">Try a different decision →</a>
               </div>
             )}
             {/* Mobile-only drawing controls appear directly under the map */}
-            {stage === 'map' && drawing && (
+            {stage === 'map' && !isMidR2 && drawing && (
               <div className="draw-mobile-hint">
                 <p className="nudge">Tap or drag on the map to where you'd rather be. Anywhere you like.</p>
                 <div className="row">
@@ -907,7 +983,15 @@ export default function Flow({ mode, id }) {
             )}
           </div>
           <div className="side">
-            {stage === 'map' && me && me.x != null && (
+            {isMidR2 && (
+              <div className="stack" style={{ gap: 14, padding: '12px 0' }}>
+                <p className="sub" style={{ margin: 0 }}>Round 2 is next. Keep this page open.</p>
+                <button className="big primary" type="button" onClick={() => { const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text); setR2Shared(mine?.story?.shared ?? false); setR2Open(false); setStage('write2'); }}>
+                  Write Round 2 →
+                </button>
+              </div>
+            )}
+            {!isMidR2 && stage === 'map' && me && me.x != null && (
               <div className="landed">
                 <ResultCard
                   axes={map.axes}
@@ -937,14 +1021,14 @@ export default function Flow({ mode, id }) {
                 </label>
               </div>
             )}
-            {stage === 'map' && me && me.x == null && <p className="sub">Your story is saved but not placed yet. {msg}</p>}
+            {!isMidR2 && stage === 'map' && me && me.x == null && <p className="sub">Your story is saved but not placed yet. {msg}</p>}
             {stage === 'map' && s && s.kind === 'visitor' && (
               <p className="note" style={{ borderTop: '1px solid var(--frame)', paddingTop: 10, marginTop: 2 }}>
                 Your own map. When others bring this decision, they'll appear here.
               </p>
             )}
 
-            {stage === 'think' && (myQsLoading || myQs.length > 0) && (
+            {!isMidR2 && stage === 'think' && (myQsLoading || myQs.length > 0) && (
               <div className="qcard" key={myQsLoading ? 'loading' : qi}>
                 {myQsLoading ? (
                   <LoadingBar stages={QUESTIONS_STAGES} />
@@ -971,7 +1055,7 @@ export default function Flow({ mode, id }) {
               </div>
             )}
 
-            {stage === 'end' && (
+            {!isMidR2 && stage === 'end' && (
               <div className="stack">
                 {/* Round comparison table (R2 participants with an R1 story only, never public) */}
                 {mine2 && mine && (() => {
@@ -1113,7 +1197,7 @@ export default function Flow({ mode, id }) {
                     if (!cards.length) return <button type="button" className="quiet" onClick={() => setReadingStage('idle')}>Try getting your reading again</button>;
                     return (
                       <div>
-                        <p className="note" style={{ margin: '0 0 10px', fontSize: 13 }}>The full reading will be in your email — expand any section to read it now.</p>
+                        <p className="note" style={{ margin: '0 0 10px', fontSize: 13 }}>The full reading will be in your email. Expand any section to read it now.</p>
                         <div className="reading-sections">
                           {cards.map((c, i) => (
                             <details key={i} className={'reading-section' + (c.header.startsWith('PART 3') ? ' highlight' : '')} open={i === 0}>

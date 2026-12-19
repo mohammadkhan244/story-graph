@@ -63,6 +63,7 @@ export default function Presenter({ id }) {
   const [msg, setMsg] = useState('');
   const [roundFilter, setRoundFilter] = useState('both');
   const [placing, setPlacing] = useState(false);
+  const [r1Armed, setR1Armed] = useState(false);
 
   const link = typeof window !== 'undefined' ? `${window.location.origin}/s/${id}` : '';
 
@@ -235,14 +236,28 @@ export default function Presenter({ id }) {
                 <button type="button" className="quiet" disabled={!open} onClick={() => patch({ stop: true })}>Close</button>
               </div>
               {isTwoRound && s.currentRound === 1 && (
-                <div className="row">
-                  <button type="button" onClick={() => patch({ start_round2: true, minutes: mins })}>
-                    Start Round 2{s.rounds[1]?.label ? ` · ${s.rounds[1].label}` : ''}
+                <div className="row" style={{ alignItems: 'center' }}>
+                  <button type="button" disabled={!s.rounds?.[1]?.prompt?.trim()}
+                    onClick={() => patch({ start_round2: true, minutes: mins })}>
+                    Start Round 2{s.rounds?.[1]?.label ? ` · ${s.rounds[1].label}` : ''}
                   </button>
+                  {!s.rounds?.[1]?.prompt?.trim() && (
+                    <span className="note" style={{ color: 'var(--ruby)' }}>Add a Round 2 prompt.</span>
+                  )}
                 </div>
               )}
               {isTwoRound && s.currentRound === 2 && (
-                <p className="note">Round 2 in progress. Writers have a 2-min grace period for Round 1 submissions.</p>
+                <div className="row" style={{ alignItems: 'center' }}>
+                  <p className="note" style={{ margin: 0 }}>Round 2 in progress. Writers have a 2-min grace period for Round 1 submissions.</p>
+                  <button type="button" className={r1Armed ? 'armed' : 'quiet'}
+                    onClick={() => {
+                      if (!r1Armed) { setR1Armed(true); setTimeout(() => setR1Armed(false), 4000); return; }
+                      setR1Armed(false);
+                      patch({ back_to_round1: true });
+                    }}>
+                    {r1Armed ? 'Tap again to confirm' : 'Back to Round 1'}
+                  </button>
+                </div>
               )}
               <label className="check"><input type="checkbox" checked={!!s.published} onChange={(e) => patch({ published: e.target.checked })} /> Show the map on everyone's phone</label>
             </div>

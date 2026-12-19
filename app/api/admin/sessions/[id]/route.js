@@ -105,6 +105,10 @@ export async function PATCH(req, { params }) {
       put('paused_at', null);
       put('remaining_seconds', null);
     }
+    if (b.back_to_round1) {
+      put('current_round', 1);
+      put('round2_at', null);
+    }
 
     let updated = s;
     if (set.length) {
