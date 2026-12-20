@@ -112,6 +112,7 @@ export default function Admin() {
   const [showTestStories, setShowTestStories] = useState(false);
   const [missingExpanded, setMissingExpanded] = useState(null); // id of expanded visitor session
   const [makeCardForm, setMakeCardForm] = useState({}); // id -> { title, why, slug }
+  const [adminRoundFilter, setAdminRoundFilter] = useState('both');
   const loadedFor = useRef(null);
 
   const say = (t, warn = false) => setStatus({ t, warn });
@@ -163,6 +164,7 @@ export default function Admin() {
   useEffect(() => { if (auth && auth.admin) loadList(); }, [auth, loadList]);
   useEffect(() => {
     if (!auth || !auth.admin || !selId) return;
+    setAdminRoundFilter('both');
     loadDet(selId);
     const t = setInterval(() => { if (!document.hidden) loadDet(selId); }, 4000);
     return () => clearInterval(t);
@@ -243,6 +245,26 @@ export default function Admin() {
   const { tags, color } = signalColors(points);
   const visitorSessions = list.filter((x) => x.kind === 'visitor').sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const dot = stories.find((x) => x.id === selDot);
+  const isTwoRound = !!(s && s.rounds && s.rounds.length > 0);
+  const adminDisplayPoints = isTwoRound && adminRoundFilter !== 'both'
+    ? points.filter((p) => String(p.round || 1) === adminRoundFilter)
+    : points;
+  const partnerStory = dot && dot.participant_id
+    ? stories.find((x) => x.participant_id === dot.participant_id && x.id !== dot.id)
+    : null;
+  const survivedLines = (() => {
+    if (!isTwoRound) return [];
+    const counts = {};
+    for (const st of stories) {
+      if (st.round !== 2 || !st.flip) continue;
+      const f = typeof st.flip === 'string' ? JSON.parse(st.flip) : st.flip;
+      for (const line of (f.survived || [])) {
+        const key = line.trim();
+        if (key) counts[key] = (counts[key] || 0) + 1;
+      }
+    }
+    return Object.entries(counts).sort(([, a], [, b]) => b - a);
+  })();
 
   async function act(fn, label) {
     setBusy(true); say(label + '…');
@@ -468,7 +490,7 @@ export default function Admin() {
                     <summary>
                       <i className="sw" style={{ background: color(x.signal) }} />
                       <strong>{(x.name || '').trim() || 'Anonymous'}</strong>
-                      <span className="tag">{x.signal || 'no signal'}{x.source === 'seed-recap' ? ' · recap' : ''}{x.x == null ? ' · not placed' : ''}{x.is_test ? ' · ' : ''}{x.is_test && <span className="test-tag">TEST</span>}</span>
+                      <span className="tag">{x.signal || 'no signal'}{isTwoRound ? ` · R${x.round === 2 ? '2' : '1'}` : ''}{x.source === 'seed-recap' ? ' · recap' : ''}{x.x == null ? ' · not placed' : ''}{x.is_test ? ' · ' : ''}{x.is_test && <span className="test-tag">TEST</span>}</span>
                       {x.headline && <span className="tag" style={{ fontStyle: 'italic' }}> · "{x.headline}"</span>}
                       {s.axes && x.x != null && <span className="tag"> · {directionLine(s.axes, x)}</span>}
                     </summary>
@@ -669,7 +691,14 @@ export default function Admin() {
                     onClick={exportPublicStories}>Export public stories ↓</button>
                 </div>
               </div>
-              <StoryMap axes={s.axes || axes} quads={s.quads} points={points} selId={selDot}
+              {isTwoRound && (
+                <div className="round-seg" style={{ maxWidth: 300, margin: '0 auto 12px' }}>
+                  {[['1', 'Round 1'], ['both', 'Both'], ['2', 'Round 2']].map(([v, label]) => (
+                    <button key={v} type="button" className={'round-seg-btn' + (adminRoundFilter === v ? ' on' : '')} onClick={() => setAdminRoundFilter(v)}>{label}</button>
+                  ))}
+                </div>
+              )}
+              <StoryMap axes={s.axes || axes} quads={s.quads} points={adminDisplayPoints} selId={selDot}
                 sessionRoles={Array.isArray(s.roles) ? s.roles : DEFAULT_ROLES}
                 onSelect={(pid) => { setSelDot(pid === selDot ? null : pid); }}
                 onMove={(id, x, y) => {
@@ -686,7 +715,21 @@ export default function Admin() {
             </section>
           );
         })()}
-          {s && s.readout && <section className="panel"><h2>What the map shows</h2><p className="readout">{s.readout}</p></section>}
+          {s && (s.readout || isTwoRound) && (
+            <section className="panel stack">
+              {s.readout && <div><h2>What the map shows</h2><p className="readout">{s.readout}</p></div>}
+              {isTwoRound && (
+                <div>
+                  <div className="kicker" style={{ marginBottom: 8 }}>Across both stories</div>
+                  {survivedLines.length === 0
+                    ? <p className="note">No comparison yet</p>
+                    : <ol className="qs-list">{survivedLines.slice(0, 8).map(([line, count]) => (
+                        <li key={line}>{line} <span className="tag">×{count}</span></li>
+                      ))}</ol>}
+                </div>
+              )}
+            </section>
+          )}
           {dot && dot.x != null && s.axes && (() => {
             const dotForQ = { x: dot.x, y: dot.y, stays: !!dot.stays, arrow: dot.ax != null ? { x: dot.ax, y: dot.ay } : null };
             const realQs = questions(s.axes, dotForQ);
@@ -730,6 +773,25 @@ export default function Admin() {
                     )}
                   </div>
                 )}
+              </section>
+            );
+          })()}
+          {dot && partnerStory && (() => {
+            const r1 = [dot, partnerStory].find((x) => (x.round || 1) === 1);
+            const r2 = [dot, partnerStory].find((x) => x.round === 2);
+            const r1Label = s?.rounds?.[0]?.label || 'R1';
+            const r2Label = s?.rounds?.[1]?.label || 'R2';
+            return (
+              <section className="panel stack">
+                <h2>{(dot.name || '').trim() || 'Anonymous'} · both stories</h2>
+                {r1 && <div>
+                  <div className="kicker" style={{ marginBottom: 4 }}>{r1Label}</div>
+                  <p className="storytext" style={{ fontSize: 14, maxHeight: 160, overflow: 'auto' }}>{r1.body}</p>
+                </div>}
+                {r2 && <div>
+                  <div className="kicker" style={{ marginBottom: 4 }}>{r2Label}</div>
+                  <p className="storytext" style={{ fontSize: 14, maxHeight: 160, overflow: 'auto' }}>{r2.body}</p>
+                </div>}
               </section>
             );
           })()}
