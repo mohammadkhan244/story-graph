@@ -225,6 +225,7 @@ export default function Flow({ mode, id }) {
   const recRef = useRef(null);
   const taRef = useRef(null);
   const mapRef = useRef(null);
+  const drawAreaRef = useRef(null);
   const bannerTimer = useRef(null);
   const readingTouchX = useRef(null);
   const lastEndsAt = useRef(undefined);
@@ -615,6 +616,11 @@ export default function Flow({ mode, id }) {
     if (stage === 'write2') setR2Shared(mine?.story?.shared ?? false);
   }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { clientRoundRef.current = clientRound; }, [clientRound]);
+  useEffect(() => {
+    if (grPhase === 'done' || grPhase === 'result') {
+      setTimeout(() => drawAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
+    }
+  }, [grPhase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function fetchPersonalizedQuestions(body) {
     if (!mine) return;
@@ -691,6 +697,7 @@ export default function Flow({ mode, id }) {
   const { tags, shape } = signalColors(points);
   // Between rounds: R2 started but user hasn't submitted R2 yet
   const isMidR2 = isTwoRound && clientRound === 2 && !!mine && !mine2;
+  const grInProgress = !!(s?.goalStep && mine2 && grPhase !== null && grPhase !== 'done' && grPhase !== 'result');
 
   return (
     <main className="flow">
@@ -1026,24 +1033,27 @@ export default function Flow({ mode, id }) {
                 pastArrowEnds={pastArrows.length ? pastArrows : undefined}
                 sessionRoles={s && s.roles} />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 4px 2px', flexWrap: 'wrap' }}>
-              <p style={{ font: '12px var(--body)', color: 'var(--sage)', margin: 0 }}>● You  → where you'd rather be</p>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                {!isMidR2 && (stage === 'think' || stage === 'end') && mine && me && me.x != null && (
-                  <button type="button" className="textlink" onClick={tryAnotherDirection}>Redraw arrow ↺</button>
-                )}
-                {(stage === 'think' || stage === 'end') && (
-                  <button type="button" className="textlink map-toggle" onClick={() => setShowMap(v => !v)}>
-                    {showMap ? 'Hide map' : 'Show map ↓'}
-                  </button>
-                )}
+            {/* Legend — only once an arrow or stays decision exists */}
+            {me && (me.arrow || me.stays) && (
+              <p style={{ font: '12px var(--body)', color: 'var(--sage)', margin: '8px 4px 2px' }}>● You  → where you'd rather be</p>
+            )}
+            {/* Controls row: Redraw left, Hide map right */}
+            {(stage === 'think' || stage === 'end') && (
+              <div className="map-controls-row">
+                <span>
+                  {!isMidR2 && mine && me && me.x != null && (
+                    <button type="button" className="textlink" onClick={tryAnotherDirection}>Redraw arrow ↺</button>
+                  )}
+                </span>
+                <button type="button" className="textlink map-toggle" onClick={() => setShowMap(v => !v)}>
+                  {showMap ? 'Hide map' : 'Show map ↓'}
+                </button>
               </div>
-            </div>
-            {/* End-stage secondary links: small, under the map */}
-            {!isMidR2 && stage === 'end' && (
-              <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 10, flexWrap: 'wrap' }}>
-                {!isSession && <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={restart}>Write another ↺</button>}
-                <a className="textlink" style={{ fontSize: 13 }} href="/">Try a different decision →</a>
+            )}
+            {/* Write another — stays under map */}
+            {!isMidR2 && !isSession && stage === 'end' && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+                <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={restart}>Write another ↺</button>
               </div>
             )}
             {/* Mobile-only drawing controls appear directly under the map */}
@@ -1084,66 +1094,80 @@ export default function Flow({ mode, id }) {
               const r1Label = s.rounds?.[0]?.label || 'Story 1';
               const r2Label = s.rounds?.[1]?.label || 'Story 2';
               const allItems = [...survived, ...disappeared, ...appeared];
+              const grDPicking = !!(s.goalStep && grPhase === 'D' && !pickedLine);
+              const grDPicked = !!(s.goalStep && grPhase === 'D' && pickedLine);
               return (
                 <div key="ft" className="cmp-card">
                   <p className="cmp-intro">Two different years help you see what you care about.</p>
-                  {survived.length > 0 && (
-                    <div>
-                      <p className="cmp-both-head">Showed up in both</p>
-                      <ul className="cmp-both-list">{survived.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                    </div>
-                  )}
-                  {disappeared.length > 0 && (
-                    <div>
-                      <p className="cmp-only-head">Only in: {r1Label}</p>
-                      <ul className="cmp-only-list">{disappeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                    </div>
-                  )}
-                  {appeared.length > 0 && (
-                    <div>
-                      <p className="cmp-only-head">Only in: {r2Label}</p>
-                      <ul className="cmp-only-list">{appeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                    </div>
-                  )}
 
-                  {/* D: pick a line */}
-                  {s.goalStep && grPhase === 'D' && allItems.length > 0 && (
+                  {/* Phase D — collapsed: show only the picked line + care input */}
+                  {grDPicked ? (
                     <div className="gr-section">
                       <p className="cmp-both-head" style={{ marginBottom: 0 }}>Pick one line. What does it say you care about?</p>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {allItems.map((item, i) => (
-                          <button key={i} type="button"
-                            className={'cmp-item-btn' + (pickedLine === item ? ' on' : '')}
-                            onClick={() => setPickedLine(pickedLine === item ? null : item)}>
-                            {item}
-                          </button>
-                        ))}
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                        <span style={{ flex: 1, font: '400 15px/1.4 var(--body)', color: 'var(--paper)' }}>{pickedLine}</span>
+                        <button type="button" className="textlink change" onClick={() => setPickedLine(null)}>Change</button>
                       </div>
-                      {pickedLine && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          <input value={care} maxLength={80} placeholder="calm, time with my kids, making things"
-                            onChange={(e) => setCare(e.target.value)}
-                            style={{ fontSize: 16 }} aria-label="What it says you care about" />
-                          <div className="row">
-                            <button type="button" className="primary" disabled={grSaving} onClick={async () => {
-                              setGrSaving(true);
-                              try {
-                                await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, picked_line: pickedLine, care: care.trim() }) });
-                                const upd = { ...mine2, story: { ...mine2.story, picked_line: pickedLine, care: care.trim() } };
-                                setMine2(upd); ls.set(mine2Key, upd); setGrPhase('E');
-                              } catch {}
-                              setGrSaving(false);
-                            }}>Next →</button>
-                            <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
-                          </div>
+                      <input value={care} maxLength={80} placeholder="calm, time with my kids, making things"
+                        onChange={(e) => setCare(e.target.value)}
+                        style={{ fontSize: 16 }} aria-label="What it says you care about" />
+                      <div className="row">
+                        <button type="button" className="primary" disabled={grSaving} onClick={async () => {
+                          setGrSaving(true);
+                          try {
+                            await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, picked_line: pickedLine, care: care.trim() }) });
+                            const upd = { ...mine2, story: { ...mine2.story, picked_line: pickedLine, care: care.trim() } };
+                            setMine2(upd); ls.set(mine2Key, upd); setGrPhase('E');
+                          } catch {}
+                          setGrSaving(false);
+                        }}>Next →</button>
+                        <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {survived.length > 0 && (
+                        <div>
+                          <p className="cmp-both-head">Showed up in both</p>
+                          {grDPicking ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {survived.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                            </div>
+                          ) : (
+                            <ul className="cmp-both-list">{survived.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                          )}
                         </div>
                       )}
-                      {!pickedLine && (
+                      {disappeared.length > 0 && (
+                        <div>
+                          <p className="cmp-only-head">Only in: {r1Label}</p>
+                          {grDPicking ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {disappeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                            </div>
+                          ) : (
+                            <ul className="cmp-only-list">{disappeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                          )}
+                        </div>
+                      )}
+                      {appeared.length > 0 && (
+                        <div>
+                          <p className="cmp-only-head">Only in: {r2Label}</p>
+                          {grDPicking ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {appeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                            </div>
+                          ) : (
+                            <ul className="cmp-only-list">{appeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                          )}
+                        </div>
+                      )}
+                      {grDPicking && allItems.length > 0 && (
                         <p style={{ margin: 0, textAlign: 'right' }}>
                           <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
                         </p>
                       )}
-                    </div>
+                    </>
                   )}
 
                   {/* E: new goal */}
@@ -1219,21 +1243,24 @@ export default function Flow({ mode, id }) {
               </div>
             )}
             {!isMidR2 && stage === 'map' && me && me.x != null && (
-              <div className="landed">
-                <ResultCard
-                  axes={map.axes}
-                  quadrants={map.quadrants}
-                  quads={map.quads}
-                  x={me.x}
-                  y={me.y}
-                  arrow={me.arrow}
-                  kicker="YOUR STORY LANDED IN"
-                />
-                {!drawing ? (
+              <div className="landed" ref={drawAreaRef}>
+                {!grInProgress && (
+                  <ResultCard
+                    axes={map.axes}
+                    quadrants={map.quadrants}
+                    quads={map.quads}
+                    x={me.x}
+                    y={me.y}
+                    arrow={me.arrow}
+                    kicker="YOUR STORY LANDED IN"
+                  />
+                )}
+                {!grInProgress && !drawing && (
                   <div className="stack" style={{ marginTop: 6 }}>
                     <button className="big primary" type="button" onClick={() => { setDrawing(true); setPeek(null); scrollToMap(); }}>{me.arrow || me.stays ? 'Redraw my arrow' : "Draw where you'd rather be"}</button>
                   </div>
-                ) : (
+                )}
+                {drawing && (
                   <div className="stack draw-desktop-hint" style={{ marginTop: 6 }}>
                     <p className="nudge">Tap or drag on the map to where you'd rather be. Anywhere you like.</p>
                     <div className="row">
@@ -1242,10 +1269,12 @@ export default function Flow({ mode, id }) {
                     </div>
                   </div>
                 )}
-                <label className="check" style={{ marginTop: 8 }}>
-                  <input type="checkbox" checked={sharedStory} onChange={(e) => toggleShared(e.target.checked)} />
-                  Let others read my full story
-                </label>
+                {!grInProgress && (
+                  <label className="check" style={{ marginTop: 8 }}>
+                    <input type="checkbox" checked={sharedStory} onChange={(e) => toggleShared(e.target.checked)} />
+                    Let others read my full story
+                  </label>
+                )}
               </div>
             )}
             {!isMidR2 && stage === 'map' && me && me.x == null && <p className="sub">Your story is saved but not placed yet. {msg}</p>}
@@ -1439,6 +1468,10 @@ export default function Flow({ mode, id }) {
                     </div>
                   </div>
                 )}
+                {/* Try a different decision — bottom of end screen */}
+                <div style={{ textAlign: 'center', paddingTop: 4 }}>
+                  <a className="textlink" style={{ fontSize: 13 }} href="/">Try a different decision →</a>
+                </div>
               </div>
             )}
 

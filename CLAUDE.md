@@ -49,6 +49,15 @@ Subsequent runs reuse the running server (unless `CI=1`).
 | `tests/e2e/test-stories.spec.js` | Test stories hidden on public map; shown on presenter after toggle |
 | `tests/e2e/map-mobile.spec.js` | At 375px: no SVG text past container bounds; no two dot labels overlap |
 
+## Mobile rule (every UI change)
+
+- Design at 375 px first, then desktop. Must work at 320, 360, 375 and 390 px.
+- No horizontal scroll and nothing cut off at either edge. Fix the cause, never hide it with overflow.
+- 16 px side margins, 44 px tap targets, 16 px inputs, body text 14 px or larger.
+- One column. One main action per screen. Never show the same content twice.
+- Flex and grid children get `min-width: 0`. Long text wraps. No fixed widths over 280 px.
+- Before finishing, check `document.documentElement.scrollWidth <= screen width` at 320 and 375.
+
 ## Key architecture notes
 
 - All Claude calls are gated by `process.env.MOCK_CLAUDE === '1'` in `lib/claude.js`. Mock mode:

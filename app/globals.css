@@ -232,13 +232,20 @@ svg.map.drawing { cursor: crosshair; touch-action: none; }
 .map-qt-btn { background: none; border: 0; padding: 0; cursor: pointer; color: var(--paper); text-align: inherit; font: inherit; display: flex; flex-direction: column; gap: 4px; }
 .map-qt-btn .map-qt-name { border-bottom: 1px dashed var(--frame); }
 .map-hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+.map-controls-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 4px 2px; min-width: 0; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; max-width: 360px; margin: 12px auto 0; padding: 0 8px; }
 .legend-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--paper); }
 
 @media (max-width: 640px) {
-  .map-qt-name { font-size: 16px; }
+  .map-qt-name { font-size: 15px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .map-axis-side-left, .map-axis-side-right { display: none; }
+  /* Push y-axis labels outside the plot so they don't cover dots */
+  .map-axis-box-container { padding-top: 32px; padding-bottom: 32px; }
+  .map-axis-box-container .map-axis-top { top: 0; transform: translateX(-50%); max-width: calc(100% - 8px); white-space: normal; text-align: center; word-break: break-word; }
+  .map-axis-box-container .map-axis-bottom { bottom: 0; transform: translateX(-50%); max-width: calc(100% - 8px); white-space: normal; text-align: center; word-break: break-word; }
 }
+/* Mobile x-axis row: allow boxes to shrink and wrap so long labels don't overflow */
+.map-axis-sides-mobile .map-axis-box { font-size: 12px; padding: 5px 10px; flex-shrink: 1; min-width: 0; white-space: normal; word-break: break-word; }
 
 .landed { display: grid; gap: 14px; }
 .quote { border-left: 3px solid var(--sage-deep); padding: 4px 0 4px 14px; color: var(--label); font: italic 400 17px/1.5 var(--title); }
