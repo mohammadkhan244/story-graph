@@ -89,6 +89,52 @@ function buildReadingHtml(raw) {
 </td></tr>`;
 }
 
+function buildCompareHtml(story, session) {
+  const isTwoRound = !!(session.rounds && session.rounds.length > 0);
+  if (!isTwoRound || !story.flip) return '';
+  const f = typeof story.flip === 'string' ? JSON.parse(story.flip) : story.flip;
+  const r1Label = session.rounds?.[0]?.label || 'Story 1';
+  const r2Label = session.rounds?.[1]?.label || 'Story 2';
+  const markedSurvived = f.marked_survived;
+  const hasMarks = Array.isArray(markedSurvived) && markedSurvived.length > 0;
+  const liStyle = 'margin:0 0 8px;font-size:14px;line-height:1.5;color:#0c1012;';
+  let groupsHtml = '';
+  if (hasMarks) {
+    const kept = markedSurvived.filter((m) => m.survived);
+    const gone = markedSurvived.filter((m) => !m.survived);
+    const markedSet = new Set(markedSurvived.map((m) => m.line));
+    const unmarkSurvived = (f.survived || []).filter((s) => !markedSet.has(s)).slice(0, 3);
+    if (kept.length > 0) {
+      groupsHtml += `<p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 6px;font-family:Arial,sans-serif;">Marked and still there</p><ul style="margin:0 0 6px;padding-left:18px;">${kept.map((m) => `<li style="${liStyle}">${esc(m.line)}</li>`).join('')}</ul><p style="font-size:12px;color:#8a9098;margin:0 0 16px;font-style:italic;">These may be what you value.</p>`;
+    }
+    if (gone.length > 0) {
+      groupsHtml += `<p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 6px;font-family:Arial,sans-serif;">Marked, gone without the goal</p><ul style="margin:0 0 6px;padding-left:18px;">${gone.map((m) => `<li style="${liStyle}">${esc(m.line)}</li>`).join('')}</ul><p style="font-size:12px;color:#8a9098;margin:0 0 16px;font-style:italic;">These may be what you wanted from the goal.</p>`;
+    }
+    if (unmarkSurvived.length > 0) {
+      groupsHtml += `<p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 6px;font-family:Arial,sans-serif;">Showed up in both, not marked</p><ul style="margin:0 0 6px;padding-left:18px;">${unmarkSurvived.map((s) => `<li style="${liStyle}">${esc(s)}</li>`).join('')}</ul><p style="font-size:12px;color:#8a9098;margin:0;font-style:italic;">You didn't mark these. Do they matter?</p>`;
+    }
+  } else {
+    const survived = (f.survived || []).slice(0, 4);
+    const disappeared = (f.disappeared || []).slice(0, 3);
+    const appeared = (f.appeared || []).slice(0, 3);
+    if (!survived.length && !disappeared.length && !appeared.length) return '';
+    if (survived.length > 0) {
+      groupsHtml += `<p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 6px;font-family:Arial,sans-serif;">Showed up in both</p><ul style="margin:0 0 16px;padding-left:18px;">${survived.map((s) => `<li style="${liStyle}">${esc(s)}</li>`).join('')}</ul>`;
+    }
+    if (disappeared.length > 0) {
+      groupsHtml += `<p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 6px;font-family:Arial,sans-serif;">Only in: ${esc(r1Label)}</p><ul style="margin:0 0 16px;padding-left:18px;">${disappeared.map((s) => `<li style="${liStyle}">${esc(s)}</li>`).join('')}</ul>`;
+    }
+    if (appeared.length > 0) {
+      groupsHtml += `<p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 6px;font-family:Arial,sans-serif;">Only in: ${esc(r2Label)}</p><ul style="margin:0 0 0;padding-left:18px;">${appeared.map((s) => `<li style="${liStyle}">${esc(s)}</li>`).join('')}</ul>`;
+    }
+  }
+  if (!groupsHtml) return '';
+  return `<tr><td style="padding:28px 0;border-bottom:1px solid #e8e4da;">
+  <p style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a9098;margin:0 0 20px;font-family:Arial,sans-serif;">What stayed, what changed</p>
+  ${groupsHtml}
+</td></tr>`;
+}
+
 function buildHtml(story, session, questions, baseUrl) {
   const axes = session.axes || {};
   const ax = axes.x || {}, ay = axes.y || {};
@@ -147,6 +193,8 @@ ${questionsHtml ? `<tr><td style="padding:24px 0;border-bottom:1px solid #e8e4da
 </td></tr>` : ''}
 
 ${buildReadingHtml(story.reading && story.reading.raw)}
+
+${buildCompareHtml(story, session)}
 
 <tr><td style="padding:28px 0;border-bottom:1px solid #e8e4da;">
   <a href="${esc(mapUrl)}" style="display:inline-block;padding:13px 28px;background:#a72f39;color:#fffdf6;text-decoration:none;font-size:15px;font-family:Arial,sans-serif;font-weight:700;border-radius:8px;letter-spacing:0.01em;">See your story on the map →</a>

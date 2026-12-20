@@ -157,6 +157,7 @@ export default function Flow({ mode, id }) {
   const mine2Key = `sm-mine2-${mode}-${id}${keySuffix}`;
   const draft2Key = `sm-draft-r2-${mode}-${id}${keySuffix}`;
   const pidKey = `sm_pid_${id}${keySuffix}`;
+  const marksKey = `sm-marks-${mode}-${id}${keySuffix}`;
 
   const [s, setS] = useState(null);
   const [map, setMap] = useState(null);
@@ -222,6 +223,7 @@ export default function Flow({ mode, id }) {
   const [newGoal, setNewGoal] = useState('');
   const [grPhase, setGrPhase] = useState(null); // null | 'D' | 'E' | 'result' | 'done'
   const [grSaving, setGrSaving] = useState(false);
+  const [markedLines, setMarkedLines] = useState([]);
   const recRef = useRef(null);
   const taRef = useRef(null);
   const mapRef = useRef(null);
@@ -231,6 +233,7 @@ export default function Flow({ mode, id }) {
   const lastEndsAt = useRef(undefined);
   const lastPausedAt = useRef(undefined);
   const clientRoundRef = useRef(1);
+  const marksDoneRef = useRef(false);
   const readingKey = `sm-reading-${mode}-${id}`;
   const questionsKey = `sm-questions-${mode}-${id}`;
   const goalKey = `sm-goal-${mode}-${id}${keySuffix}`;
@@ -300,7 +303,14 @@ export default function Flow({ mode, id }) {
             const d2 = ls.get(draft2Key);
             if (d2?.text) setR2Text(d2.text);
             setR2Shared(m.story?.shared ?? false);
-            setStage('write2');
+            const savedMarks = ls.get(marksKey);
+            if (savedMarks !== null) {
+              if (Array.isArray(savedMarks)) setMarkedLines(savedMarks);
+              marksDoneRef.current = true;
+              setStage('write2');
+            } else {
+              setStage('mark');
+            }
             return;
           }
           const hasDir = m.story && (m.story.arrow || m.story.stays);
@@ -319,7 +329,14 @@ export default function Flow({ mode, id }) {
           } else {
             const d2 = ls.get(draft2Key);
             if (d2?.text) setR2Text(d2.text);
-            setStage('write2');
+            const savedMarks2 = ls.get(marksKey);
+            if (savedMarks2 !== null) {
+              if (Array.isArray(savedMarks2)) setMarkedLines(savedMarks2);
+              marksDoneRef.current = true;
+              setStage('write2');
+            } else {
+              setStage('mark');
+            }
           }
           return;
         }
@@ -374,7 +391,7 @@ export default function Flow({ mode, id }) {
   useEffect(() => {
     if (!isSession) return;
     const extended = isTwoRound && !mine2 && ['scene', 'goal1', 'name', 'placing', 'map', 'think', 'end'].includes(stage);
-    if (!['closed', 'waiting', 'write', 'write2'].includes(stage) && !extended) return;
+    if (!['closed', 'waiting', 'write', 'write2', 'mark'].includes(stage) && !extended) return;
     if (stage !== 'write' && stage !== 'write2') { lastEndsAt.current = undefined; lastPausedAt.current = undefined; }
     const t = setInterval(() => load().then((j) => {
       const sess = j.session;
@@ -387,11 +404,12 @@ export default function Flow({ mode, id }) {
         showBanner(label ? `Round 2: ${label}` : 'Round 2');
         setR2Open(true);
         setStage((prev) => {
-          if (['write2', 'name2', 'placing2'].includes(prev)) return prev;
+          if (['write2', 'name2', 'placing2', 'mark'].includes(prev)) return prev;
           // Mid-R1 write, name or placing: keep stage, r2Open warning handles display
           if (['write', 'name', 'placing'].includes(prev)) return prev;
-          // map, think, end, closed, waiting, scene → go straight to write2
-          return 'write2';
+          // map, think, end, closed, waiting, scene → go to mark or write2
+          const marksChecked = marksDoneRef.current || ls.get(marksKey) !== null;
+          return marksChecked ? 'write2' : 'mark';
         });
         return;
       }
@@ -451,6 +469,25 @@ export default function Flow({ mode, id }) {
     if (!isR2 && !startedAt) setStartedAt(Date.now());
   }
 
+  function splitSentences(body) {
+    if (!body) return [];
+    const byNewline = body.split(/\n+/).map((s) => s.trim()).filter((s) => s.length > 0);
+    if (byNewline.length >= 3) return byNewline;
+    const bySentence = (body.match(/[^.!?]+[.!?]*/g) || [body]).map((s) => s.trim()).filter((s) => s.length > 10);
+    return bySentence.length > 0 ? bySentence : [body];
+  }
+
+  function goToWrite2() {
+    const savedMarks = ls.get(marksKey);
+    if (savedMarks !== null) {
+      if (Array.isArray(savedMarks)) setMarkedLines(savedMarks);
+      marksDoneRef.current = true;
+      setStage('write2');
+      return;
+    }
+    setStage('mark');
+  }
+
   async function submit() {
     setSubmitting(true); setStage('placing'); setMsg('');
     try {
@@ -464,13 +501,13 @@ export default function Flow({ mode, id }) {
       const m = { story: j.story, token: j.token };
       ls.set(mineKey, m); ls.del(draftKey); setMine(m); setResumeMode(false); setPastMine(null);
       if (j.warning) setMsg(j.warning);
-      // If R2 is already open when R1 is submitted, go directly to write2
+      // If R2 is already open when R1 is submitted, go to mark step (or write2 if marks done)
       if (isTwoRound && clientRoundRef.current === 2) {
         const d2 = ls.get(draft2Key);
         if (d2?.text) setR2Text(d2.text);
         setR2Shared(m.story?.shared ?? false);
         setR2Open(false);
-        setStage('write2');
+        goToWrite2();
         return;
       }
       if (j.map) { setMap(j.map); setReveal(true); setTimeout(() => setStage('map'), 900); }
@@ -549,7 +586,7 @@ export default function Flow({ mode, id }) {
   }
   function restart() {
     ls.del(mineKey); ls.del(draftKey); ls.del(arrowsKey); ls.del(readingKey); ls.del(questionsKey);
-    ls.del(mine2Key); ls.del(draft2Key); ls.del(pidKey); ls.del(goalKey);
+    ls.del(mine2Key); ls.del(draft2Key); ls.del(pidKey); ls.del(goalKey); ls.del(marksKey);
     window.location.reload();
   }
 
@@ -687,7 +724,7 @@ export default function Flow({ mode, id }) {
   );
   if (!s || stage === 'loading') return <main className="flow"><BrandBar /><p className="note center">Loading…</p></main>;
 
-  const stepIdx = { scene: 0, goal1: 1, write: 1, name: 2, placing: 2, waiting: 3, map: 3, think: 4, end: 4, write2: 1, name2: 2, placing2: 2 }[stage] ?? 0;
+  const stepIdx = { scene: 0, goal1: 1, write: 1, name: 2, placing: 2, waiting: 3, map: 3, think: 4, end: 4, write2: 1, mark: 1, name2: 2, placing2: 2 }[stage] ?? 0;
   const lead = leadLine(s, context, signal);
   const r1Lead = isTwoRound && s.rounds?.[0]?.prompt ? s.rounds[0].prompt : lead;
   const slug = s.cardSlug || s.slug || 'keep-circling';
@@ -934,6 +971,53 @@ export default function Flow({ mode, id }) {
         </section>
       )}
 
+      {stage === 'mark' && mine && (
+        <section className="stage">
+          <div className="stage-head" style={{ marginBottom: 16 }}>
+            {s.rounds?.[1]?.label && <p className="kicker">{s.rounds[1].label}</p>}
+            <h3>Tap the lines you'd want to keep.</h3>
+          </div>
+          <div className="mark-list">
+            {splitSentences(mine.story.body).map((sentence, i) => {
+              const isSel = markedLines.includes(sentence);
+              return (
+                <button key={i} type="button" className={'mark-row' + (isSel ? ' selected' : '')}
+                  onClick={() => setMarkedLines((prev) => {
+                    if (prev.includes(sentence)) return prev.filter((s) => s !== sentence);
+                    if (prev.length >= 8) return prev;
+                    return [...prev, sentence];
+                  })}>
+                  {isSel && <span className="mark-check" aria-hidden="true">✓</span>}
+                  <span className="mark-text">{sentence}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 16 }}>
+            <button className="big primary" type="button" onClick={() => {
+              const marked = markedLines.slice(0, 8);
+              ls.set(marksKey, marked);
+              marksDoneRef.current = true;
+              if (marked.length > 0) {
+                fetch(`/api/stories/${mine.story.id}`, {
+                  method: 'PATCH', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ token: mine.token, marked }),
+                }).catch(() => {});
+              }
+              setR2Open(false);
+              setStage('write2');
+            }}>Continue →</button>
+            <button className="textlink" type="button" onClick={() => {
+              ls.set(marksKey, []);
+              marksDoneRef.current = true;
+              setR2Open(false);
+              setStage('write2');
+            }}>Skip</button>
+          </div>
+          {msg && <p className="note center" style={{ marginTop: 10 }}>{msg}</p>}
+        </section>
+      )}
+
       {stage === 'write2' && (
         <section className="stage">
           <div className="stage-head" style={{ marginBottom: 10 }}>
@@ -967,6 +1051,15 @@ export default function Flow({ mode, id }) {
             <details className="r1-collapse" open={r1Expanded} onToggle={(e) => setR1Expanded(e.currentTarget.open)}>
               <summary>Your first story</summary>
               <div className="r1-body"><p>{mine.story.body}</p></div>
+            </details>
+          )}
+          {markedLines.length > 0 && (
+            <details className="marks-collapse">
+              <summary>Lines you marked</summary>
+              <div className="marks-body">
+                <p className="marks-hint">Try to keep these if they still fit.</p>
+                <ul className="marks-list">{markedLines.map((line, i) => <li key={i}>{line}</li>)}</ul>
+              </div>
             </details>
           )}
           <textarea ref={taRef} className="page" aria-label="Your round 2 story" value={r2Text} onChange={(e) => setR2Text(e.target.value)} placeholder="I wake up and the first thing I see is…" />
@@ -1088,12 +1181,23 @@ export default function Flow({ mode, id }) {
                   </div>
                 </div>
               );
-              const survived = (flip.survived || []).slice(0, 4);
-              const disappeared = (flip.disappeared || []).slice(0, 3);
-              const appeared = (flip.appeared || []).slice(0, 3);
               const r1Label = s.rounds?.[0]?.label || 'Story 1';
               const r2Label = s.rounds?.[1]?.label || 'Story 2';
-              const allItems = [...survived, ...disappeared, ...appeared];
+              const markedSurvivedData = flip.marked_survived;
+              const hasMarks = Array.isArray(markedSurvivedData) && markedSurvivedData.length > 0;
+              let markedKept = [], markedGone = [], survivedUnmarked = [];
+              if (hasMarks) {
+                markedKept = markedSurvivedData.filter((m) => m.survived).map((m) => m.line);
+                markedGone = markedSurvivedData.filter((m) => !m.survived).map((m) => m.line);
+                const markedSet = new Set(markedSurvivedData.map((m) => m.line));
+                survivedUnmarked = (flip.survived || []).filter((s) => !markedSet.has(s)).slice(0, 3);
+              }
+              const survived = hasMarks ? [] : (flip.survived || []).slice(0, 4);
+              const disappeared = hasMarks ? [] : (flip.disappeared || []).slice(0, 3);
+              const appeared = hasMarks ? [] : (flip.appeared || []).slice(0, 3);
+              const allItems = hasMarks
+                ? [...markedKept, ...markedGone, ...survivedUnmarked]
+                : [...survived, ...disappeared, ...appeared];
               const grDPicking = !!(s.goalStep && grPhase === 'D' && !pickedLine);
               const grDPicked = !!(s.goalStep && grPhase === 'D' && pickedLine);
               return (
@@ -1126,41 +1230,87 @@ export default function Flow({ mode, id }) {
                     </div>
                   ) : (
                     <>
-                      {survived.length > 0 && (
-                        <div>
-                          <p className="cmp-both-head">Showed up in both</p>
-                          {grDPicking ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              {survived.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                      {hasMarks ? (
+                        <>
+                          {markedKept.length > 0 && (
+                            <div>
+                              <p className="cmp-both-head">Marked and still there</p>
+                              {grDPicking ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {markedKept.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                                </div>
+                              ) : (
+                                <ul className="cmp-both-list">{markedKept.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                              )}
+                              {!grDPicking && <p className="note" style={{ marginTop: 4 }}>These may be what you value.</p>}
                             </div>
-                          ) : (
-                            <ul className="cmp-both-list">{survived.map((item, i) => <li key={i}>{item}</li>)}</ul>
                           )}
-                        </div>
-                      )}
-                      {disappeared.length > 0 && (
-                        <div>
-                          <p className="cmp-only-head">Only in: {r1Label}</p>
-                          {grDPicking ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              {disappeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                          {markedGone.length > 0 && (
+                            <div>
+                              <p className="cmp-only-head">Marked, gone without the goal</p>
+                              {grDPicking ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {markedGone.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                                </div>
+                              ) : (
+                                <ul className="cmp-only-list">{markedGone.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                              )}
+                              {!grDPicking && <p className="note" style={{ marginTop: 4 }}>These may be what you wanted from the goal.</p>}
                             </div>
-                          ) : (
-                            <ul className="cmp-only-list">{disappeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
                           )}
-                        </div>
-                      )}
-                      {appeared.length > 0 && (
-                        <div>
-                          <p className="cmp-only-head">Only in: {r2Label}</p>
-                          {grDPicking ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              {appeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                          {survivedUnmarked.length > 0 && (
+                            <div>
+                              <p className="cmp-both-head">Showed up in both, not marked</p>
+                              {grDPicking ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {survivedUnmarked.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                                </div>
+                              ) : (
+                                <ul className="cmp-both-list">{survivedUnmarked.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                              )}
+                              {!grDPicking && <p className="note" style={{ marginTop: 4 }}>You didn't mark these. Do they matter?</p>}
                             </div>
-                          ) : (
-                            <ul className="cmp-only-list">{appeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
                           )}
-                        </div>
+                        </>
+                      ) : (
+                        <>
+                          {survived.length > 0 && (
+                            <div>
+                              <p className="cmp-both-head">Showed up in both</p>
+                              {grDPicking ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {survived.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                                </div>
+                              ) : (
+                                <ul className="cmp-both-list">{survived.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                              )}
+                            </div>
+                          )}
+                          {disappeared.length > 0 && (
+                            <div>
+                              <p className="cmp-only-head">Only in: {r1Label}</p>
+                              {grDPicking ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {disappeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                                </div>
+                              ) : (
+                                <ul className="cmp-only-list">{disappeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                              )}
+                            </div>
+                          )}
+                          {appeared.length > 0 && (
+                            <div>
+                              <p className="cmp-only-head">Only in: {r2Label}</p>
+                              {grDPicking ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {appeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
+                                </div>
+                              ) : (
+                                <ul className="cmp-only-list">{appeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
                       {grDPicking && allItems.length > 0 && (
                         <p style={{ margin: 0, textAlign: 'right' }}>
@@ -1225,7 +1375,7 @@ export default function Flow({ mode, id }) {
             {isMidR2 && (
               <div className="stack" style={{ gap: 14, padding: '12px 0' }}>
                 <p className="sub" style={{ margin: 0 }}>Round 2 is next. Keep this page open.</p>
-                <button className="big primary" type="button" onClick={() => { const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text); setR2Shared(mine?.story?.shared ?? false); setR2Open(false); setStage('write2'); }}>
+                <button className="big primary" type="button" onClick={() => { const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text); setR2Shared(mine?.story?.shared ?? false); setR2Open(false); goToWrite2(); }}>
                   Write Round 2 →
                 </button>
               </div>
@@ -1236,7 +1386,7 @@ export default function Flow({ mode, id }) {
                   const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text);
                   setR2Shared(mine?.story?.shared ?? false);
                   setClientRound(2); clientRoundRef.current = 2;
-                  setStage('write2');
+                  goToWrite2();
                 }}>
                   Test: start Round 2
                 </button>

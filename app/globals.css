@@ -589,6 +589,26 @@ footer.foot { max-width: 1000px; margin: 70px auto 0; padding-top: 24px; display
 .gr-result-label { font: 600 10px var(--labelf); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: block; }
 .gr-result-text { font: 400 17px/1.4 var(--title); color: var(--paper); margin: 2px 0 0; }
 
+/* Mark step — sentence rows before Round 2 */
+.mark-list { display: flex; flex-direction: column; gap: 0; margin: 0 0 16px; }
+.mark-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--frame); color: var(--paper); font: 400 15px/1.5 var(--body); cursor: pointer; width: 100%; border-radius: 0; letter-spacing: 0; text-transform: none; }
+.mark-row:first-child { border-top: 1px solid var(--frame); }
+.mark-row:hover:not(:disabled) { background: rgba(255,253,246,.04); transform: none; }
+.mark-row.selected { background: rgba(121,153,139,.14); }
+.mark-check { color: var(--sage); font-size: 15px; line-height: 1.5; flex-shrink: 0; }
+.mark-text { flex: 1; }
+/* Collapsed "Lines you marked" in write2 */
+.marks-collapse { border: 1px solid var(--frame); border-radius: 8px; margin: 0 0 14px; overflow: hidden; }
+.marks-collapse summary { cursor: pointer; padding: 10px 14px; font: 600 12px var(--labelf); letter-spacing: .12em; text-transform: uppercase; color: var(--label); list-style: none; display: flex; justify-content: space-between; align-items: center; }
+.marks-collapse summary::-webkit-details-marker { display: none; }
+.marks-collapse summary::after { content: '▾'; font: 400 14px var(--body); }
+.marks-collapse[open] summary::after { content: '▴'; }
+.marks-body { padding: 10px 14px 14px; border-top: 1px solid var(--frame); }
+.marks-hint { font: 400 13px/1.5 var(--body); color: var(--muted); margin: 0 0 8px; }
+.marks-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.marks-list li { font: 400 14px/1.5 var(--body); color: var(--label); padding-left: 12px; position: relative; }
+.marks-list li::before { content: ''; position: absolute; left: 0; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--sage); }
+
 /* Sticky submit bar on mobile (write stage) */
 .write-submit-bar { margin-top: 18px; }
 @media (max-width: 600px) {

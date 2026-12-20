@@ -265,6 +265,19 @@ export default function Admin() {
     }
     return Object.entries(counts).sort(([, a], [, b]) => b - a);
   })();
+  const markedKeptCounts = (() => {
+    if (!isTwoRound) return [];
+    const counts = {};
+    for (const st of stories) {
+      if (st.round !== 2 || !st.flip) continue;
+      const f = typeof st.flip === 'string' ? JSON.parse(st.flip) : st.flip;
+      for (const ms of (f.marked_survived || [])) {
+        const key = (ms.line || '').trim();
+        if (ms.survived && key) counts[key] = (counts[key] || 0) + 1;
+      }
+    }
+    return Object.entries(counts).sort(([, a], [, b]) => b - a);
+  })();
 
   async function act(fn, label) {
     setBusy(true); say(label + '…');
@@ -726,6 +739,14 @@ export default function Admin() {
                     : <ol className="qs-list">{survivedLines.slice(0, 8).map(([line, count]) => (
                         <li key={line}>{line} <span className="tag">×{count}</span></li>
                       ))}</ol>}
+                  {markedKeptCounts.length > 0 && (
+                    <div style={{ marginTop: 14 }}>
+                      <div className="kicker" style={{ marginBottom: 6 }}>Marked lines kept</div>
+                      <ol className="qs-list">{markedKeptCounts.slice(0, 8).map(([line, count]) => (
+                        <li key={line}>{line} <span className="tag">×{count}</span></li>
+                      ))}</ol>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -781,6 +802,9 @@ export default function Admin() {
             const r2 = [dot, partnerStory].find((x) => x.round === 2);
             const r1Label = s?.rounds?.[0]?.label || 'R1';
             const r2Label = s?.rounds?.[1]?.label || 'R2';
+            const flipData = r2 && r2.flip ? (typeof r2.flip === 'string' ? JSON.parse(r2.flip) : r2.flip) : null;
+            const markedSurvivedData = flipData?.marked_survived;
+            const hasFlipMarks = Array.isArray(markedSurvivedData) && markedSurvivedData.length > 0;
             return (
               <section className="panel stack">
                 <h2>{(dot.name || '').trim() || 'Anonymous'} · both stories</h2>
@@ -792,6 +816,55 @@ export default function Admin() {
                   <div className="kicker" style={{ marginBottom: 4 }}>{r2Label}</div>
                   <p className="storytext" style={{ fontSize: 14, maxHeight: 160, overflow: 'auto' }}>{r2.body}</p>
                 </div>}
+                {flipData && (() => {
+                  if (hasFlipMarks) {
+                    const kept = markedSurvivedData.filter((m) => m.survived);
+                    const gone = markedSurvivedData.filter((m) => !m.survived);
+                    const markedSet = new Set(markedSurvivedData.map((m) => m.line));
+                    const unmarkSurvived = (flipData.survived || []).filter((s) => !markedSet.has(s)).slice(0, 3);
+                    return (
+                      <div>
+                        <div className="kicker" style={{ marginBottom: 8 }}>What changed</div>
+                        {kept.length > 0 && <div style={{ marginBottom: 10 }}>
+                          <div style={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--sage)', marginBottom: 4 }}>Marked and still there</div>
+                          <ul className="cmp-both-list" style={{ fontSize: 13 }}>{kept.map((m, i) => <li key={i}>{m.line}</li>)}</ul>
+                          <p className="note" style={{ marginTop: 2 }}>These may be what you value.</p>
+                        </div>}
+                        {gone.length > 0 && <div style={{ marginBottom: 10 }}>
+                          <div style={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--sage)', marginBottom: 4 }}>Marked, gone without the goal</div>
+                          <ul className="cmp-only-list" style={{ fontSize: 13 }}>{gone.map((m, i) => <li key={i}>{m.line}</li>)}</ul>
+                          <p className="note" style={{ marginTop: 2 }}>These may be what you wanted from the goal.</p>
+                        </div>}
+                        {unmarkSurvived.length > 0 && <div>
+                          <div style={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--sage)', marginBottom: 4 }}>Showed up in both, not marked</div>
+                          <ul className="cmp-both-list" style={{ fontSize: 13 }}>{unmarkSurvived.map((s, i) => <li key={i}>{s}</li>)}</ul>
+                          <p className="note" style={{ marginTop: 2 }}>You didn't mark these. Do they matter?</p>
+                        </div>}
+                      </div>
+                    );
+                  }
+                  const survived = (flipData.survived || []).slice(0, 4);
+                  const disappeared = (flipData.disappeared || []).slice(0, 3);
+                  const appeared = (flipData.appeared || []).slice(0, 3);
+                  if (!survived.length && !disappeared.length && !appeared.length) return null;
+                  return (
+                    <div>
+                      <div className="kicker" style={{ marginBottom: 8 }}>What changed</div>
+                      {survived.length > 0 && <div style={{ marginBottom: 10 }}>
+                        <div style={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--sage)', marginBottom: 4 }}>Showed up in both</div>
+                        <ul className="cmp-both-list" style={{ fontSize: 13 }}>{survived.map((s, i) => <li key={i}>{s}</li>)}</ul>
+                      </div>}
+                      {disappeared.length > 0 && <div style={{ marginBottom: 10 }}>
+                        <div style={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--sage)', marginBottom: 4 }}>Only in {r1Label}</div>
+                        <ul className="cmp-only-list" style={{ fontSize: 13 }}>{disappeared.map((s, i) => <li key={i}>{s}</li>)}</ul>
+                      </div>}
+                      {appeared.length > 0 && <div>
+                        <div style={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--sage)', marginBottom: 4 }}>Only in {r2Label}</div>
+                        <ul className="cmp-only-list" style={{ fontSize: 13 }}>{appeared.map((s, i) => <li key={i}>{s}</li>)}</ul>
+                      </div>}
+                    </div>
+                  );
+                })()}
               </section>
             );
           })()}
