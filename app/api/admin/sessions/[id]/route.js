@@ -109,6 +109,7 @@ export async function PATCH(req, { params }) {
       put('current_round', 1);
       put('round2_at', null);
     }
+    if (typeof b.goal_step === 'boolean') put('goal_step', b.goal_step);
 
     let updated = s;
     if (set.length) {

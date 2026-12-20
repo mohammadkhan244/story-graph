@@ -29,6 +29,15 @@ export async function PATCH(req, { params }) {
     if (typeof b.arrow_effect === 'string' && ['Yes', 'A little', 'No'].includes(b.arrow_effect)) {
       await q('update stories set arrow_effect=$2 where id=$1', [params.id, b.arrow_effect]);
     }
+    if (typeof b.picked_line === 'string') {
+      await q('update stories set picked_line=$2 where id=$1', [params.id, b.picked_line.trim().slice(0, 80)]);
+    }
+    if (typeof b.care === 'string') {
+      await q('update stories set care=$2 where id=$1', [params.id, b.care.trim().slice(0, 80)]);
+    }
+    if (typeof b.new_goal === 'string') {
+      await q('update stories set new_goal=$2 where id=$1', [params.id, b.new_goal.trim().slice(0, 200)]);
+    }
     if (b.retry_flip) {
       const story = (await q('select * from stories where id=$1 and token_hash=$2', [params.id, hashToken(b.token)]))[0];
       if (story && !story.flip && story.participant_id) {
@@ -36,7 +45,10 @@ export async function PATCH(req, { params }) {
           [story.session_id, story.participant_id, story.id]);
         if (r1.length > 0) {
           try {
-            const flip = await compareRounds(r1[0].body, story.body);
+            const sess = (await q('select rounds from sessions where id=$1', [story.session_id]))[0];
+            const r1Label = sess?.rounds?.[0]?.label || 'Story 1';
+            const r2Label = sess?.rounds?.[1]?.label || 'Story 2';
+            const flip = await compareRounds(r1[0].body, story.body, r1Label, r2Label);
             await q('update stories set flip=$2 where id=$1', [params.id, JSON.stringify(flip)]);
             return NextResponse.json({ ok: true, flip });
           } catch { return NextResponse.json({ ok: false, flip: null }); }

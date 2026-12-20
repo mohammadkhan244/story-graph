@@ -95,7 +95,7 @@ export default function Admin() {
   const [status, setStatus] = useState({ t: '', warn: false });
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [form, setForm] = useState({ title: '', prompt: '', big_question: '', instructions: '', year: '', signals: '', minutes: 10, featured: false, card_why: '', twoRounds: false, rounds: [{ label: '', prompt: '' }, { label: '', prompt: '' }] });
+  const [form, setForm] = useState({ title: '', prompt: '', big_question: '', instructions: '', year: '', signals: '', minutes: 10, featured: false, card_why: '', twoRounds: false, goalStep: false, rounds: [{ label: '', prompt: '' }, { label: '', prompt: '' }] });
   const [seedForm, setSeedForm] = useState({ name: '', r1: '', r2: '' });
   const [nw, setNw] = useState({ title: '', prompt: '', signals: '', minutes: 10, roles: DEFAULT_ROLES.join('\n') });
   const [nwCreated, setNwCreated] = useState(null);
@@ -140,6 +140,7 @@ export default function Admin() {
           featured: !!s.featured,
           card_why: s.card_why || '',
           twoRounds: !!(s.rounds && s.rounds.length > 0),
+          goalStep: !!(s.goal_step),
           rounds: [{ label: r[0]?.label || '', prompt: r[0]?.prompt || '' }, { label: r[1]?.label || '', prompt: r[1]?.prompt || '' }],
           roles: (Array.isArray(s.roles) ? s.roles : DEFAULT_ROLES).join('\n'),
         });
@@ -410,6 +411,9 @@ export default function Admin() {
                           <textarea aria-label={`Round ${i + 1} prompt`} rows={2} placeholder={`Round ${i + 1} prompt (shown to writers)`} value={form.rounds[i].prompt} onChange={(e) => { const r = [...form.rounds]; r[i] = { ...r[i], prompt: e.target.value }; setForm({ ...form, rounds: r }); }} />
                         </div>
                       ))}
+                      {form.twoRounds && (
+                        <label className="check"><input type="checkbox" checked={!!form.goalStep} onChange={(e) => setForm({ ...form, goalStep: e.target.checked })} /> Goal rewrite</label>
+                      )}
                     </>
                   )}
                   <label className="check"><input type="checkbox" checked={!!form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} /> Show on home page (Custom card)</label>
@@ -429,6 +433,7 @@ export default function Admin() {
                         featured: !!form.featured,
                         card_why: form.card_why || '',
                         rounds: form.twoRounds ? form.rounds : [],
+                        goal_step: form.twoRounds ? !!form.goalStep : false,
                         roles: (form.roles || '').split('\n').map((r) => r.trim()).filter(Boolean).slice(0, 8),
                       };
                       if (isPrompt) {
@@ -468,6 +473,10 @@ export default function Admin() {
                     </summary>
                     <div className="stack" style={{ padding: '6px 0 8px' }}>
                       <p className="storytext">{x.body}</p>
+                      {x.goal && <p className="note"><strong>Goal:</strong> {x.goal}</p>}
+                      {x.picked_line && <p className="note"><strong>Picked:</strong> {x.picked_line}</p>}
+                      {x.care && <p className="note"><strong>Cares about:</strong> {x.care}</p>}
+                      {x.new_goal && <p className="note"><strong>New goal:</strong> {x.new_goal}</p>}
                       {xQs.length > 0 && (
                         <div>
                           <span className="kicker" style={{ display: 'block', marginBottom: 6 }}>Questions they saw</span>

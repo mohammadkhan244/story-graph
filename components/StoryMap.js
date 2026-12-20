@@ -371,7 +371,7 @@ export default function StoryMap({
               const pairDimmed = !!(pairSelIds && !pairSelIds.has(p.id));
               const rs = !you && !youR2 && !testDot ? getRoleStyle(p.role, sessionRoles) : null;
               const lbl = showLabel(p);
-              const labelText = (you || youR2) ? 'YOU' : (p.isTest ? 'TEST' : short(p.label || '', 20));
+              const labelText = you ? 'YOU 1' : youR2 ? 'YOU 2' : (p.isTest ? 'TEST' : short(p.label || '', 20));
               const lcx = labelCx(x, labelText) - px(x);
 
               return (

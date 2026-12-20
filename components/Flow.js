@@ -215,6 +215,13 @@ export default function Flow({ mode, id }) {
   const [flipLoading, setFlipLoading] = useState(false);
   const [flipError, setFlipError] = useState(false);
   const [r2Open, setR2Open] = useState(false); // R2 started while user is mid-R1 or on map
+  // Goal rewrite state (feature B, D, E)
+  const [goalText, setGoalText] = useState('');
+  const [pickedLine, setPickedLine] = useState(null);
+  const [care, setCare] = useState('');
+  const [newGoal, setNewGoal] = useState('');
+  const [grPhase, setGrPhase] = useState(null); // null | 'D' | 'E' | 'result' | 'done'
+  const [grSaving, setGrSaving] = useState(false);
   const recRef = useRef(null);
   const taRef = useRef(null);
   const mapRef = useRef(null);
@@ -225,6 +232,7 @@ export default function Flow({ mode, id }) {
   const clientRoundRef = useRef(1);
   const readingKey = `sm-reading-${mode}-${id}`;
   const questionsKey = `sm-questions-${mode}-${id}`;
+  const goalKey = `sm-goal-${mode}-${id}${keySuffix}`;
   const isTwoRound = !!(s && s.rounds && s.rounds.length > 0);
 
   async function load() {
@@ -240,7 +248,7 @@ export default function Flow({ mode, id }) {
     if (testParam) {
       sessionStorage.setItem('sm_test', '1');
       setTestMode(true);
-      ls.del(mineKey); ls.del(draftKey); ls.del(mine2Key); ls.del(draft2Key);
+      ls.del(mineKey); ls.del(draftKey); ls.del(mine2Key); ls.del(draft2Key); ls.del(goalKey);
     }
     load().then((j) => {
       const m = ls.get(mineKey);
@@ -253,7 +261,19 @@ export default function Flow({ mode, id }) {
         if (isTR && !ls.get(pidKey)) ls.set(pidKey, genPid());
 
         const m2 = ls.get(mine2Key);
-        if (m2) { setMine2(m2); setClientRound(2); clientRoundRef.current = 2; }
+        if (m2) {
+          setMine2(m2); setClientRound(2); clientRoundRef.current = 2;
+          if (m2.story.picked_line) setPickedLine(m2.story.picked_line);
+          if (m2.story.care) setCare(m2.story.care);
+          if (m2.story.new_goal) setNewGoal(m2.story.new_goal);
+          if (sess.goalStep) {
+            if (m2.story.new_goal) setGrPhase('result');
+            else if (m2.story.care) setGrPhase('E');
+            else setGrPhase('D');
+          }
+        }
+        const savedGoal = ls.get(goalKey);
+        if (savedGoal !== null) setGoalText(savedGoal);
 
         if (m) {
           setMine(m);
@@ -285,9 +305,13 @@ export default function Flow({ mode, id }) {
           }
           return;
         }
-        if (d) { setContext(d.context || ''); setSignal(d.signal || null); setText(d.text || ''); setStartedAt(d.startedAt || null); }
+        if (d) {
+          setContext(d.context || ''); setSignal(d.signal || null); setText(d.text || ''); setStartedAt(d.startedAt || null);
+          if (d.goal) setGoalText(d.goal);
+        }
         const needsScene = !testParam && ((sess.ask && !d?.context) || (sess.signals && sess.signals.length && !d?.signal));
-        setStage(d && d.text ? 'write' : needsScene ? 'scene' : 'write');
+        const needsGoal1 = isTR && sess.goalStep && !d?.goalSeen;
+        setStage(d && d.text ? 'write' : needsScene ? 'scene' : (needsGoal1 ? 'goal1' : 'write'));
         return;
       }
 
@@ -309,9 +333,9 @@ export default function Flow({ mode, id }) {
   /* keep the draft safe on this device */
   useEffect(() => {
     if (stage === 'loading' || mine) return;
-    const t = setTimeout(() => ls.set(draftKey, { context, signal, text, startedAt }), 500);
+    const t = setTimeout(() => ls.set(draftKey, { context, signal, text, startedAt, goal: goalText, goalSeen: stage !== 'goal1' }), 500);
     return () => clearTimeout(t);
-  }, [context, signal, text, startedAt, stage, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [context, signal, text, startedAt, stage, mine, goalText]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* keep R2 draft safe */
   useEffect(() => {
@@ -330,7 +354,7 @@ export default function Flow({ mode, id }) {
   /* sessions: wait for open/map (closed/waiting) and sync timer + round transitions */
   useEffect(() => {
     if (!isSession) return;
-    const extended = isTwoRound && !mine2 && ['scene', 'name', 'placing', 'map', 'think', 'end'].includes(stage);
+    const extended = isTwoRound && !mine2 && ['scene', 'goal1', 'name', 'placing', 'map', 'think', 'end'].includes(stage);
     if (!['closed', 'waiting', 'write', 'write2'].includes(stage) && !extended) return;
     if (stage !== 'write' && stage !== 'write2') { lastEndsAt.current = undefined; lastPausedAt.current = undefined; }
     const t = setInterval(() => load().then((j) => {
@@ -413,7 +437,7 @@ export default function Flow({ mode, id }) {
       const pid = isTwoRound ? (ls.get(pidKey) || (() => { const p = genPid(); ls.set(pidKey, p); return p; })()) : null;
       const r = await fetch(`${base}/stories`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text, headline, name, shared, context, signal: signal ? `${signal.type}: ${signal.text}` : '', website: hp, started_at: startedAt, ...(role && { role }), ...(pid && { participant_id: pid, round: 1 }) }),
+        body: JSON.stringify({ text, headline, name, shared, context, signal: signal ? `${signal.type}: ${signal.text}` : '', website: hp, started_at: startedAt, ...(role && { role }), ...(pid && { participant_id: pid, round: 1 }), ...(goalText && { goal: goalText }) }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Could not save your story.');
@@ -447,6 +471,7 @@ export default function Flow({ mode, id }) {
       if (!r.ok) throw new Error(j.error || 'Could not save your story.');
       const m2 = { story: j.story, token: j.token };
       ls.set(mine2Key, m2); ls.del(draft2Key); setMine2(m2);
+      if (s && s.goalStep) setGrPhase('D');
       if (j.warning) setMsg(j.warning);
       setRoundFilter('both');
       if (j.map) { setMap(j.map); setReveal(true); setTimeout(() => setStage('map'), 900); }
@@ -504,7 +529,7 @@ export default function Flow({ mode, id }) {
   }
   function restart() {
     ls.del(mineKey); ls.del(draftKey); ls.del(arrowsKey); ls.del(readingKey); ls.del(questionsKey);
-    ls.del(mine2Key); ls.del(draft2Key); ls.del(pidKey);
+    ls.del(mine2Key); ls.del(draft2Key); ls.del(pidKey); ls.del(goalKey);
     window.location.reload();
   }
 
@@ -630,7 +655,7 @@ export default function Flow({ mode, id }) {
   if (err) return <main className="flow"><BrandBar /><p className="warn center">{err}</p></main>;
   if (!s || stage === 'loading') return <main className="flow"><BrandBar /><p className="note center">Loading…</p></main>;
 
-  const stepIdx = { scene: 0, write: 1, name: 2, placing: 2, waiting: 3, map: 3, think: 4, end: 4, write2: 1, name2: 2, placing2: 2 }[stage] ?? 0;
+  const stepIdx = { scene: 0, goal1: 1, write: 1, name: 2, placing: 2, waiting: 3, map: 3, think: 4, end: 4, write2: 1, name2: 2, placing2: 2 }[stage] ?? 0;
   const lead = leadLine(s, context, signal);
   const r1Lead = isTwoRound && s.rounds?.[0]?.prompt ? s.rounds[0].prompt : lead;
   const slug = s.cardSlug || s.slug || 'keep-circling';
@@ -663,6 +688,30 @@ export default function Flow({ mode, id }) {
         </section>
       )}
 
+      {stage === 'goal1' && (
+        <section className="stage narrow">
+          <div className="stage-head">
+            <h3>What's your goal for {s.year || 'next year'}?</h3>
+            <p className="sub">One line. We'll come back to it after you write.</p>
+          </div>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); ls.set(goalKey, goalText); setStage('write'); }}>
+            <input
+              autoFocus
+              value={goalText}
+              maxLength={140}
+              placeholder="e.g. Lead my own team by year end"
+              onChange={(e) => setGoalText(e.target.value)}
+              style={{ fontSize: 16 }}
+              aria-label="Your goal"
+            />
+            <div className="center" style={{ gap: 12 }}>
+              <button className="big primary" type="submit">Start writing →</button>
+              <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => { setGoalText(''); ls.set(goalKey, ''); setStage('write'); }}>Skip</button>
+            </div>
+          </form>
+        </section>
+      )}
+
       {stage === 'scene' && (
         <section className="stage">
           <div className="stage-head">
@@ -685,7 +734,7 @@ export default function Flow({ mode, id }) {
           ) : (
             <>
               {s.ask ? (
-                <form className="ask" onSubmit={(e) => { e.preventDefault(); if (context.trim()) setStage('write'); }}>
+                <form className="ask" onSubmit={(e) => { e.preventDefault(); if (context.trim()) setStage(isTwoRound && s.goalStep ? 'goal1' : 'write'); }}>
                   <label htmlFor="ask">{s.ask.label}</label>
                   <input id="ask" autoFocus value={context} maxLength={140} onChange={(e) => setContext(e.target.value)} placeholder={s.ask.placeholder} />
                   <p className="note">One line is enough. It sets the scene for your story.</p>
@@ -696,7 +745,7 @@ export default function Flow({ mode, id }) {
                   <div className="twoways">
                     <div className="way">
                       <span className="kicker">Already have something in mind?</span>
-                      <button className="big primary" type="button" onClick={() => { setSignal(null); setStage('write'); }}>Write for {minutes} minutes →</button>
+                      <button className="big primary" type="button" onClick={() => { setSignal(null); setStage(isTwoRound && s.goalStep ? 'goal1' : 'write'); }}>Write for {minutes} minutes →</button>
                     </div>
                     <div className="way">
                       <span className="kicker">Want a nudge?</span>
@@ -705,7 +754,7 @@ export default function Flow({ mode, id }) {
                   </div>
                   <div className="signals">
                     {s.signals.map((g, i) => (
-                      <button key={i} type="button" className="sigcard" style={{ '--i': i }} onClick={() => { setSignal(g); setStage('write'); }}>
+                      <button key={i} type="button" className="sigcard" style={{ '--i': i }} onClick={() => { setSignal(g); setStage(isTwoRound && s.goalStep ? 'goal1' : 'write'); }}>
                         <svg className="sig-art" viewBox="0 0 100 92" dangerouslySetInnerHTML={{ __html: signalIcon(g.type) }} />
                         {g.type && <span className="sig-type">{g.type}</span>}
                         <span>{g.text}</span>
@@ -981,47 +1030,146 @@ export default function Flow({ mode, id }) {
                 </div>
               </div>
             )}
-            {/* Comparison card — full width, under the map */}
-            {!isMidR2 && stage === 'end' && mine2 && mine && (
-              <div style={{ marginTop: 12 }}>
-                {(() => {
-                  const flip = mine2.story?.flip;
-                  const retryFlip = async () => {
-                    setFlipLoading(true); setFlipError(false);
-                    try {
-                      const r = await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, retry_flip: true }) });
-                      const j = await r.json();
-                      if (j.flip) { const upd = { ...mine2, story: { ...mine2.story, flip: j.flip } }; setMine2(upd); ls.set(mine2Key, upd); }
-                      else setFlipError(true);
-                    } catch { setFlipError(true); }
-                    finally { setFlipLoading(false); }
-                  };
-                  if (flipLoading) return <div key="fl" className="flip-wrap"><div className="flip-loading">Comparing your two stories…</div></div>;
-                  if (!flip || flipError) return (
-                    <div key="fe" className="flip-wrap">
-                      <div className="flip-error">
-                        <span className="note">Couldn't compare. Try again</span>
-                        <button type="button" className="quiet" onClick={retryFlip}>Retry</button>
+            {/* Compare card — shown from map stage onward once both stories submitted */}
+            {!isMidR2 && ['map', 'think', 'end'].includes(stage) && mine2 && mine && (() => {
+              const flip = mine2.story?.flip;
+              const retryFlip = async () => {
+                setFlipLoading(true); setFlipError(false);
+                try {
+                  const r = await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, retry_flip: true }) });
+                  const j = await r.json();
+                  if (j.flip) { const upd = { ...mine2, story: { ...mine2.story, flip: j.flip } }; setMine2(upd); ls.set(mine2Key, upd); }
+                  else setFlipError(true);
+                } catch { setFlipError(true); }
+                finally { setFlipLoading(false); }
+              };
+              if (flipLoading) return <div key="fl" className="flip-wrap" style={{ marginTop: 12 }}><div className="flip-loading">Comparing your two stories…</div></div>;
+              if (!flip || flipError) return (
+                <div key="fe" className="flip-wrap" style={{ marginTop: 12 }}>
+                  <div className="flip-error">
+                    <span className="note">Couldn't compare. Try again</span>
+                    <button type="button" className="quiet" onClick={retryFlip}>Retry</button>
+                  </div>
+                </div>
+              );
+              const survived = (flip.survived || []).slice(0, 4);
+              const disappeared = (flip.disappeared || []).slice(0, 3);
+              const appeared = (flip.appeared || []).slice(0, 3);
+              const r1Label = s.rounds?.[0]?.label || 'Story 1';
+              const r2Label = s.rounds?.[1]?.label || 'Story 2';
+              const allItems = [...survived, ...disappeared, ...appeared];
+              return (
+                <div key="ft" className="cmp-card">
+                  <p className="cmp-intro">Two different years help you see what you care about.</p>
+                  {survived.length > 0 && (
+                    <div>
+                      <p className="cmp-both-head">Showed up in both</p>
+                      <ul className="cmp-both-list">{survived.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                    </div>
+                  )}
+                  {disappeared.length > 0 && (
+                    <div>
+                      <p className="cmp-only-head">Only in: {r1Label}</p>
+                      <ul className="cmp-only-list">{disappeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                    </div>
+                  )}
+                  {appeared.length > 0 && (
+                    <div>
+                      <p className="cmp-only-head">Only in: {r2Label}</p>
+                      <ul className="cmp-only-list">{appeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                    </div>
+                  )}
+
+                  {/* D: pick a line */}
+                  {s.goalStep && grPhase === 'D' && allItems.length > 0 && (
+                    <div className="gr-section">
+                      <p className="cmp-both-head" style={{ marginBottom: 0 }}>Pick one line. What does it say you care about?</p>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {allItems.map((item, i) => (
+                          <button key={i} type="button"
+                            className={'cmp-item-btn' + (pickedLine === item ? ' on' : '')}
+                            onClick={() => setPickedLine(pickedLine === item ? null : item)}>
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                      {pickedLine && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <input value={care} maxLength={80} placeholder="calm, time with my kids, making things"
+                            onChange={(e) => setCare(e.target.value)}
+                            style={{ fontSize: 16 }} aria-label="What it says you care about" />
+                          <div className="row">
+                            <button type="button" className="primary" disabled={grSaving} onClick={async () => {
+                              setGrSaving(true);
+                              try {
+                                await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, picked_line: pickedLine, care: care.trim() }) });
+                                const upd = { ...mine2, story: { ...mine2.story, picked_line: pickedLine, care: care.trim() } };
+                                setMine2(upd); ls.set(mine2Key, upd); setGrPhase('E');
+                              } catch {}
+                              setGrSaving(false);
+                            }}>Next →</button>
+                            <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
+                          </div>
+                        </div>
+                      )}
+                      {!pickedLine && (
+                        <p style={{ margin: 0, textAlign: 'right' }}>
+                          <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* E: new goal */}
+                  {s.goalStep && grPhase === 'E' && (
+                    <div className="gr-section">
+                      {goalText && <p className="gr-prev">Your goal: {goalText}</p>}
+                      <p className="cmp-both-head" style={{ marginBottom: 0 }}>Rewrite it so it starts from what you care about.</p>
+                      <input autoFocus value={newGoal} maxLength={200}
+                        placeholder="I want to be calm at home, so I'll write before work."
+                        onChange={(e) => setNewGoal(e.target.value)}
+                        style={{ fontSize: 16 }} aria-label="Your rewritten goal" />
+                      <div className="row">
+                        <button type="button" className="primary" disabled={!newGoal.trim() || grSaving} onClick={async () => {
+                          setGrSaving(true);
+                          try {
+                            await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, new_goal: newGoal.trim() }) });
+                            const upd = { ...mine2, story: { ...mine2.story, new_goal: newGoal.trim() } };
+                            setMine2(upd); ls.set(mine2Key, upd); setGrPhase('result');
+                          } catch {}
+                          setGrSaving(false);
+                        }}>Save</button>
+                        <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
                       </div>
                     </div>
-                  );
-                  return (
-                    <div key="ft" className="flip-wrap">
-                      <div className="flip-table">
-                        <div className="flip-col">
-                          <p className="flip-col-head">Showed up in both</p>
-                          <ul>{(flip.survived || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
+                  )}
+
+                  {/* Result after E */}
+                  {s.goalStep && grPhase === 'result' && newGoal && (
+                    <div className="gr-section">
+                      <div className="gr-result">
+                        {goalText && (
+                          <div>
+                            <span className="gr-result-label">You started with</span>
+                            <p className="gr-result-text" style={{ color: 'var(--muted)', fontSize: 15 }}>{goalText}</p>
+                          </div>
+                        )}
+                        <div>
+                          <span className="gr-result-label">Now</span>
+                          <p className="gr-result-text">{newGoal}</p>
                         </div>
-                        <div className="flip-col">
-                          <p className="flip-col-head">Only when you hit the goal</p>
-                          <ul>{(flip.disappeared || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
+                        <div className="row">
+                          <button type="button" className="ghost" onClick={() => {
+                            navigator.clipboard?.writeText(newGoal).catch(() => {});
+                          }}>Copy</button>
+                          <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('E')}>Edit</button>
                         </div>
                       </div>
                     </div>
-                  );
-                })()}
-              </div>
-            )}
+                  )}
+                </div>
+              );
+            })()}
           </div>
           <div className="side">
             {isMidR2 && (
