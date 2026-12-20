@@ -1173,7 +1173,8 @@ export default function Flow({ mode, id }) {
                 finally { setFlipLoading(false); }
               };
               if (flipLoading) return <div key="fl" className="flip-wrap" style={{ marginTop: 12 }}><div className="flip-loading">Comparing your two stories…</div></div>;
-              if (!flip || flipError) return (
+              const flipIsEmpty = flip && !flip.survived?.length && !flip.disappeared?.length && !flip.appeared?.length && !flip.marked_survived?.length;
+              if (!flip || flipError || flipIsEmpty) return (
                 <div key="fe" className="flip-wrap" style={{ marginTop: 12 }}>
                   <div className="flip-error">
                     <span className="note">Couldn't compare. Try again</span>

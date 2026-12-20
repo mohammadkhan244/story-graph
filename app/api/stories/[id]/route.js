@@ -62,9 +62,13 @@ export async function PATCH(req, { params }) {
             const r2Label = sess?.rounds?.[1]?.label || 'Story 2';
             const markedLines = Array.isArray(r1[0].marked) ? r1[0].marked : [];
             const flip = await compareRounds(r1[0].body, story.body, r1Label, r2Label, markedLines);
+            if (!flip) {
+              console.error('retry_flip: compareRounds returned null for story', params.id);
+              return NextResponse.json({ ok: false, error: 'Could not compare stories. Try again later.', flip: null });
+            }
             await q('update stories set flip=$2 where id=$1', [params.id, JSON.stringify(flip)]);
             return NextResponse.json({ ok: true, flip });
-          } catch { return NextResponse.json({ ok: false, flip: null }); }
+          } catch (e) { console.error('retry_flip error:', e.message || String(e)); return NextResponse.json({ ok: false, flip: null }); }
         }
       }
       return NextResponse.json({ ok: true, flip: story?.flip || null });
