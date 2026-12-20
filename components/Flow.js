@@ -244,13 +244,29 @@ export default function Flow({ mode, id }) {
   }
 
   useEffect(() => {
-    // ?test=1: use separate storage keys and always start fresh
-    if (testParam) {
-      sessionStorage.setItem('sm_test', '1');
-      setTestMode(true);
-      ls.del(mineKey); ls.del(draftKey); ls.del(mine2Key); ls.del(draft2Key); ls.del(goalKey);
-    }
-    load().then((j) => {
+    let confirmedTest = false;
+    async function init() {
+      // ?test=1: verify admin + test mode on the server before starting
+      if (testParam) {
+        try {
+          const tr = await fetch('/api/admin/test-mode', { cache: 'no-store' });
+          const tj = await tr.json();
+          if (tr.ok && tj.testMode) {
+            confirmedTest = true;
+            sessionStorage.setItem('sm_test', '1');
+            setTestMode(true);
+            ls.del(mineKey); ls.del(draftKey); ls.del(mine2Key); ls.del(draft2Key); ls.del(goalKey);
+          } else {
+            setStage('test-not-ready');
+            return;
+          }
+        } catch {
+          setStage('test-not-ready');
+          return;
+        }
+      }
+      let j;
+      try { j = await load(); } catch (e) { setErr(String(e.message || e)); return; }
       const m = ls.get(mineKey);
       const d = ls.get(draftKey);
       const sess = j.session;
@@ -277,8 +293,8 @@ export default function Flow({ mode, id }) {
 
         if (m) {
           setMine(m);
-          if (isTR && !m2 && (sess.currentRound || 1) === 2) {
-            // R1 done, server is in R2, R2 not yet written
+          // R1 done, server is in R2, R2 not yet written — skip in test mode (personal R2 flow)
+          if (!confirmedTest && isTR && !m2 && (sess.currentRound || 1) === 2) {
             setClientRound(2); clientRoundRef.current = 2;
             const d2 = ls.get(draft2Key);
             if (d2?.text) setR2Text(d2.text);
@@ -290,8 +306,9 @@ export default function Flow({ mode, id }) {
           setStage(j.map ? (hasDir ? 'end' : 'map') : 'waiting');
           return;
         }
-        if (!(sess.status === 'open')) { setStage('closed'); return; }
-        if (isTR && (sess.currentRound || 1) === 2) {
+        // Test mode: skip closed check and live round detection
+        if (!confirmedTest && !(sess.status === 'open')) { setStage('closed'); return; }
+        if (!confirmedTest && isTR && (sess.currentRound || 1) === 2) {
           // Fresh visitor or reload in R2: if they have R1 draft text, stay on write with r2Open warning
           setClientRound(2); clientRoundRef.current = 2;
           if (d && d.text) {
@@ -325,7 +342,8 @@ export default function Flow({ mode, id }) {
       }
       const needsScene = !testParam && (sess.ask || (sess.signals && sess.signals.length));
       setStage(needsScene ? 'scene' : 'write');
-    }).catch((e) => setErr(String(e.message || e)));
+    }
+    init();
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -360,8 +378,8 @@ export default function Flow({ mode, id }) {
     const t = setInterval(() => load().then((j) => {
       const sess = j.session;
       const isTR = !!(sess.rounds && sess.rounds.length > 0);
-      // Round 2 transition: detect server switching to round 2
-      if (isTR && (sess.currentRound || 1) === 2 && clientRoundRef.current === 1) {
+      // Round 2 transition: detect server switching to round 2 (skip for test mode)
+      if (!testParam && isTR && (sess.currentRound || 1) === 2 && clientRoundRef.current === 1) {
         clientRoundRef.current = 2;
         setClientRound(2);
         const label = sess.rounds?.[1]?.label;
@@ -369,9 +387,9 @@ export default function Flow({ mode, id }) {
         setR2Open(true);
         setStage((prev) => {
           if (['write2', 'name2', 'placing2'].includes(prev)) return prev;
-          // Mid-R1 write or on map: keep stage, r2Open warning handles display
-          if (['write', 'name', 'placing', 'map', 'think', 'end'].includes(prev)) return prev;
-          // closed, waiting, scene → go straight to write2
+          // Mid-R1 write, name or placing: keep stage, r2Open warning handles display
+          if (['write', 'name', 'placing'].includes(prev)) return prev;
+          // map, think, end, closed, waiting, scene → go straight to write2
           return 'write2';
         });
         return;
@@ -398,8 +416,9 @@ export default function Flow({ mode, id }) {
   const isPaused = isSession && !!(s && s.pausedAt);
   const sharedEndRaw = s && s.endsAt ? new Date(s.endsAt).getTime() : null;
   // An already-expired session timer shouldn't bypass the "Start my X minutes" button —
-  // treat it as no timer so each visitor gets their own pacing.
-  const sharedEnd = sharedEndRaw && sharedEndRaw > now ? sharedEndRaw : null;
+  // treat it as no timer so each visitor gets their own pacing. Test mode always uses
+  // a personal timer so test writers are independent of the live session timer.
+  const sharedEnd = testParam ? null : (sharedEndRaw && sharedEndRaw > now ? sharedEndRaw : null);
   const minutes = (s && s.minutes) || 10;
   const end = isSession && sharedEnd ? sharedEnd : startedAt ? startedAt + minutes * 60000 : null;
   const left = isPaused
@@ -653,6 +672,13 @@ export default function Flow({ mode, id }) {
   }
 
   if (err) return <main className="flow"><BrandBar /><p className="warn center">{err}</p></main>;
+  if (stage === 'test-not-ready') return (
+    <main className="flow"><BrandBar />
+      <section className="stage center" style={{ gap: 18, paddingTop: 40 }}>
+        <p className="warn">Turn on Test mode in Admin first.</p>
+      </section>
+    </main>
+  );
   if (!s || stage === 'loading') return <main className="flow"><BrandBar /><p className="note center">Loading…</p></main>;
 
   const stepIdx = { scene: 0, goal1: 1, write: 1, name: 2, placing: 2, waiting: 3, map: 3, think: 4, end: 4, write2: 1, name2: 2, placing2: 2 }[stage] ?? 0;
@@ -1177,6 +1203,18 @@ export default function Flow({ mode, id }) {
                 <p className="sub" style={{ margin: 0 }}>Round 2 is next. Keep this page open.</p>
                 <button className="big primary" type="button" onClick={() => { const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text); setR2Shared(mine?.story?.shared ?? false); setR2Open(false); setStage('write2'); }}>
                   Write Round 2 →
+                </button>
+              </div>
+            )}
+            {testParam && testMode && isTwoRound && mine && !mine2 && clientRound === 1 && (
+              <div className="stack" style={{ gap: 14, padding: '12px 0' }}>
+                <button className="big primary" type="button" onClick={() => {
+                  const d2 = ls.get(draft2Key); if (d2?.text) setR2Text(d2.text);
+                  setR2Shared(mine?.story?.shared ?? false);
+                  setClientRound(2); clientRoundRef.current = 2;
+                  setStage('write2');
+                }}>
+                  Test: start Round 2
                 </button>
               </div>
             )}

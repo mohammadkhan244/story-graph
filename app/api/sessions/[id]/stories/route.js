@@ -20,8 +20,10 @@ export async function POST(req, { params }) {
     const s = (await q('select * from sessions where id=$1', [params.id]))[0];
     if (!s) return NextResponse.json({ error: 'Session not found' }, { status: 404 });
 
+    const isTest = cookies().get('sm_test')?.value === '1' && isAdmin();
+
     // Two-round gate: once current_round=2, only R1 submissions within 2-min grace are accepted
-    if ((s.current_round || 1) === 2 && st.round === 1) {
+    if (!isTest && (s.current_round || 1) === 2 && st.round === 1) {
       const r2Ms = s.round2_at ? Date.now() - new Date(s.round2_at).getTime() : Infinity;
       if (r2Ms > 120000) return NextResponse.json({ error: 'Round 1 is closed.' }, { status: 403 });
     }
@@ -30,10 +32,9 @@ export async function POST(req, { params }) {
     const startedBeforeEnd = typeof b.started_at === 'number' && s.ends_at && b.started_at < new Date(s.ends_at).getTime();
     const grace = startedBeforeEnd ? GRACE_STARTED_MS : GRACE_DEFAULT_MS;
     const late = !isPaused && s.ends_at && Date.now() > new Date(s.ends_at).getTime() + grace;
-    if (s.status !== 'open' || late) return NextResponse.json({ error: 'This session is closed.' }, { status: 403 });
-    const isTest = cookies().get('sm_test')?.value === '1' && isAdmin();
+    if (!isTest && (s.status !== 'open' || late)) return NextResponse.json({ error: 'This session is closed.' }, { status: 403 });
     const { story, token, warning } = await saveAndPlace(s, { ...st, isTest });
-    const map = s.is_default || s.published || s.kind === 'visitor' ? await sessionMap(s, false) : null;
+    const map = isTest || s.is_default || s.published || s.kind === 'visitor' ? await sessionMap(s, false) : null;
     return NextResponse.json({ story, token, map, warning });
   } catch (e) { return fail(e); }
 }

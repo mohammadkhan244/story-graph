@@ -108,6 +108,7 @@ export default function Admin() {
   const [wiQsData, setWiQsData] = useState(null);
   const [wiQsLoading, setWiQsLoading] = useState(false);
   const [testMode, setTestMode] = useState(false);
+  const [testTabBlocked, setTestTabBlocked] = useState(false);
   const [showTestStories, setShowTestStories] = useState(false);
   const [missingExpanded, setMissingExpanded] = useState(null); // id of expanded visitor session
   const [makeCardForm, setMakeCardForm] = useState({}); // id -> { title, why, slug }
@@ -651,10 +652,18 @@ export default function Admin() {
                     <input type="checkbox" checked={showTestStories} onChange={(e) => setShowTestStories(e.target.checked)} />
                     Include my test stories
                   </label>
-                  <button type="button" className="ghost" style={{ fontSize: 13 }} onClick={async () => {
-                    if (!testMode) { await api('/api/admin/test-mode', 'POST', { on: true }); setTestMode(true); sessionStorage.setItem('sm_test', '1'); }
-                    window.open(`${link}?test=1`, '_blank');
-                  }}>Write a test story →</button>
+                  {testMode && !testTabBlocked ? (
+                    <a className="ghost" style={{ fontSize: 13 }} href={`${link}?test=1`} target="_blank" rel="noreferrer">Write a test story →</a>
+                  ) : testTabBlocked ? (
+                    <a className="textlink" style={{ fontSize: 13 }} href={`${link}?test=1`} target="_blank" rel="noreferrer">Write a test story →</a>
+                  ) : (
+                    <button type="button" className="ghost" style={{ fontSize: 13 }} onClick={async () => {
+                      const tab = window.open('about:blank', '_blank');
+                      await api('/api/admin/test-mode', 'POST', { on: true });
+                      setTestMode(true); sessionStorage.setItem('sm_test', '1');
+                      if (tab) { tab.location.href = `${link}?test=1`; } else { setTestTabBlocked(true); }
+                    }}>Write a test story →</button>
+                  )}
                   <button type="button" className="ghost" style={{ fontSize: 13 }}
                     disabled={!stories.some((st) => st.shared)}
                     onClick={exportPublicStories}>Export public stories ↓</button>
