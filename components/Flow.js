@@ -218,10 +218,10 @@ export default function Flow({ mode, id }) {
   const [r2Open, setR2Open] = useState(false); // R2 started while user is mid-R1 or on map
   // Goal rewrite state (feature B, D, E)
   const [goalText, setGoalText] = useState('');
-  const [pickedLine, setPickedLine] = useState(null);
+  const [pickedLines, setPickedLines] = useState([]);
   const [care, setCare] = useState('');
   const [newGoal, setNewGoal] = useState('');
-  const [grPhase, setGrPhase] = useState(null); // null | 'D' | 'E' | 'result' | 'done'
+  const [grPhase, setGrPhase] = useState(null); // null | 'D' | 'D-confirmed' | 'E' | 'result' | 'done'
   const [grSaving, setGrSaving] = useState(false);
   const [markedLines, setMarkedLines] = useState([]);
   const recRef = useRef(null);
@@ -283,7 +283,7 @@ export default function Flow({ mode, id }) {
         const m2 = ls.get(mine2Key);
         if (m2) {
           setMine2(m2); setClientRound(2); clientRoundRef.current = 2;
-          if (m2.story.picked_line) setPickedLine(m2.story.picked_line);
+          if (m2.story.picked_line) setPickedLines(m2.story.picked_line.split(' | ').filter(Boolean));
           if (m2.story.care) setCare(m2.story.care);
           if (m2.story.new_goal) setNewGoal(m2.story.new_goal);
           if (sess.goalStep) {
@@ -1168,7 +1168,9 @@ export default function Flow({ mode, id }) {
                 </div>
               </div>
             )}
-            {/* Compare card — shown from map stage onward once both stories submitted */}
+          </div>
+          <div className="side">
+            {/* Compare card — right column ≥900px, single column below */}
             {!isMidR2 && ['map', 'think', 'end'].includes(stage) && mine2 && mine && (() => {
               const flip = mine2.story?.flip;
               const retryFlip = async () => {
@@ -1181,12 +1183,12 @@ export default function Flow({ mode, id }) {
                 } catch { setFlipError(true); }
                 finally { setFlipLoading(false); }
               };
-              if (flipLoading) return <div key="fl" className="flip-wrap" style={{ marginTop: 12 }}><div className="flip-loading">Comparing your two stories…</div></div>;
+              if (flipLoading) return <div key="fl" className="cmp-card"><div className="flip-loading">Comparing your two stories...</div></div>;
               const flipIsEmpty = flip && !flip.survived?.length && !flip.disappeared?.length && !flip.appeared?.length && !flip.marked_survived?.length;
               if (!flip || flipError || flipIsEmpty) return (
-                <div key="fe" className="flip-wrap" style={{ marginTop: 12 }}>
+                <div key="fe" className="cmp-card">
                   <div className="flip-error">
-                    <span className="note">Couldn't compare. Try again</span>
+                    <span className="note">Could not compare. Try again</span>
                     <button type="button" className="quiet" onClick={retryFlip}>Retry</button>
                   </div>
                 </div>
@@ -1195,6 +1197,7 @@ export default function Flow({ mode, id }) {
               const r2Label = s.rounds?.[1]?.label || 'Story 2';
               const markedSurvivedData = flip.marked_survived;
               const hasMarks = Array.isArray(markedSurvivedData) && markedSurvivedData.length > 0;
+              if (markedLines.length > 0 && !hasMarks) console.warn('[compare] story had marks but flip.marked_survived is empty', mine2.story.id);
               let markedKept = [], markedGone = [], survivedUnmarked = [];
               if (hasMarks) {
                 markedKept = markedSurvivedData.filter((m) => m.survived).map((m) => m.line);
@@ -1205,140 +1208,93 @@ export default function Flow({ mode, id }) {
               const survived = hasMarks ? [] : (flip.survived || []).slice(0, 4);
               const disappeared = hasMarks ? [] : (flip.disappeared || []).slice(0, 3);
               const appeared = hasMarks ? [] : (flip.appeared || []).slice(0, 3);
-              const allItems = hasMarks
-                ? [...markedKept, ...markedGone, ...survivedUnmarked]
-                : [...survived, ...disappeared, ...appeared];
-              const grDPicking = !!(s.goalStep && grPhase === 'D' && !pickedLine);
-              const grDPicked = !!(s.goalStep && grPhase === 'D' && pickedLine);
+              const grDPicking = !!(s.goalStep && grPhase === 'D');
+              const grDConfirmed = !!(s.goalStep && grPhase === 'D-confirmed');
+              const renderGroup = (items, headCls, listCls, label, note) => items.length === 0 ? null : (
+                <div>
+                  <p className={headCls}>{label}</p>
+                  {grDPicking ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {items.map((item, i) => {
+                        const isSel = pickedLines.includes(item);
+                        const atLimit = pickedLines.length >= 3;
+                        const dimmed = atLimit && !isSel;
+                        return (
+                          <button key={i} type="button"
+                            className={'cmp-item-btn' + (isSel ? ' selected' : '') + (dimmed ? ' dimmed' : '')}
+                            disabled={dimmed}
+                            onClick={() => setPickedLines(prev => prev.includes(item) ? prev.filter(l => l !== item) : prev.length < 3 ? [...prev, item] : prev)}>
+                            {item}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <>
+                      <ul className={listCls}>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                      {note && <p className="note" style={{ marginTop: 4 }}>{note}</p>}
+                    </>
+                  )}
+                </div>
+              );
               return (
                 <div key="ft" className="cmp-card">
                   <p className="cmp-intro">Two different years help you see what you care about.</p>
-
-                  {/* Phase D — collapsed: show only the picked line + care input */}
-                  {grDPicked ? (
+                  {grDConfirmed ? (
                     <div className="gr-section">
-                      <p className="cmp-both-head" style={{ marginBottom: 0 }}>Pick one line. What does it say you care about?</p>
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                        <span style={{ flex: 1, font: '400 15px/1.4 var(--body)', color: 'var(--paper)' }}>{pickedLine}</span>
-                        <button type="button" className="textlink change" onClick={() => setPickedLine(null)}>Change</button>
-                      </div>
-                      <input value={care} maxLength={80} placeholder="calm, time with my kids, making things"
-                        onChange={(e) => setCare(e.target.value)}
-                        style={{ fontSize: 16 }} aria-label="What it says you care about" />
+                      <ul className="cmp-picked-list">
+                        {pickedLines.map((l, i) => <li key={i}>{l}</li>)}
+                      </ul>
+                      <button type="button" className="textlink change" style={{ alignSelf: 'flex-start' }} onClick={() => setGrPhase('D')}>Change</button>
+                      <p className="cmp-both-head" style={{ marginBottom: 0 }}>What do these have in common?</p>
+                      <input value={care} maxLength={120} placeholder="calm, time with people, making things"
+                        onChange={(e) => setCare(e.target.value)} style={{ fontSize: 16 }} aria-label="What these have in common" />
                       <div className="row">
                         <button type="button" className="primary" disabled={grSaving} onClick={async () => {
                           setGrSaving(true);
                           try {
-                            await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, picked_line: pickedLine, care: care.trim() }) });
-                            const upd = { ...mine2, story: { ...mine2.story, picked_line: pickedLine, care: care.trim() } };
+                            await fetch(`/api/stories/${mine2.story.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: mine2.token, picked_line: pickedLines.join(' | '), care: care.trim() }) });
+                            const upd = { ...mine2, story: { ...mine2.story, picked_line: pickedLines.join(' | '), care: care.trim() } };
                             setMine2(upd); ls.set(mine2Key, upd); setGrPhase('E');
                           } catch {}
                           setGrSaving(false);
-                        }}>Next →</button>
-                        <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
+                        }}>Next</button>
+                        <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip</button>
                       </div>
                     </div>
                   ) : (
                     <>
+                      {grDPicking && <p className="cmp-pick-heading">Which of these matter to you? Tap 1 to 3.</p>}
                       {hasMarks ? (
                         <>
-                          {markedKept.length > 0 && (
-                            <div>
-                              <p className="cmp-both-head">Marked and still there</p>
-                              {grDPicking ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                  {markedKept.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
-                                </div>
-                              ) : (
-                                <ul className="cmp-both-list">{markedKept.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                              )}
-                              {!grDPicking && <p className="note" style={{ marginTop: 4 }}>These may be what you value.</p>}
-                            </div>
-                          )}
-                          {markedGone.length > 0 && (
-                            <div>
-                              <p className="cmp-only-head">Marked, gone without the goal</p>
-                              {grDPicking ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                  {markedGone.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
-                                </div>
-                              ) : (
-                                <ul className="cmp-only-list">{markedGone.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                              )}
-                              {!grDPicking && <p className="note" style={{ marginTop: 4 }}>These may be what you wanted from the goal.</p>}
-                            </div>
-                          )}
-                          {survivedUnmarked.length > 0 && (
-                            <div>
-                              <p className="cmp-both-head">Showed up in both, not marked</p>
-                              {grDPicking ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                  {survivedUnmarked.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
-                                </div>
-                              ) : (
-                                <ul className="cmp-both-list">{survivedUnmarked.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                              )}
-                              {!grDPicking && <p className="note" style={{ marginTop: 4 }}>You didn't mark these. Do they matter?</p>}
-                            </div>
-                          )}
+                          {renderGroup(markedKept, 'cmp-both-head', 'cmp-both-list', 'Marked and still there', 'These may be what you value.')}
+                          {renderGroup(markedGone, 'cmp-only-head', 'cmp-only-list', 'Marked, gone without the goal', 'These may be what you wanted from the goal.')}
+                          {renderGroup(survivedUnmarked, 'cmp-both-head', 'cmp-both-list', 'Showed up in both, not marked', 'You did not mark these. Do they matter?')}
                         </>
                       ) : (
                         <>
-                          {survived.length > 0 && (
-                            <div>
-                              <p className="cmp-both-head">Showed up in both</p>
-                              {grDPicking ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                  {survived.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
-                                </div>
-                              ) : (
-                                <ul className="cmp-both-list">{survived.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                              )}
-                            </div>
-                          )}
-                          {disappeared.length > 0 && (
-                            <div>
-                              <p className="cmp-only-head">Only in: {r1Label}</p>
-                              {grDPicking ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                  {disappeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
-                                </div>
-                              ) : (
-                                <ul className="cmp-only-list">{disappeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                              )}
-                            </div>
-                          )}
-                          {appeared.length > 0 && (
-                            <div>
-                              <p className="cmp-only-head">Only in: {r2Label}</p>
-                              {grDPicking ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                  {appeared.map((item, i) => <button key={i} type="button" className="cmp-item-btn" onClick={() => setPickedLine(item)}>{item}</button>)}
-                                </div>
-                              ) : (
-                                <ul className="cmp-only-list">{appeared.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                              )}
-                            </div>
-                          )}
+                          {renderGroup(survived, 'cmp-both-head', 'cmp-both-list', 'Showed up in both', null)}
+                          {renderGroup(disappeared, 'cmp-only-head', 'cmp-only-list', `Only in: ${r1Label}`, null)}
+                          {renderGroup(appeared, 'cmp-only-head', 'cmp-only-list', `Only in: ${r2Label}`, null)}
                         </>
                       )}
-                      {grDPicking && allItems.length > 0 && (
-                        <p style={{ margin: 0, textAlign: 'right' }}>
-                          <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
-                        </p>
+                      {grDPicking && (
+                        <div className="cmp-pick-actions">
+                          <button type="button" className="primary" disabled={!pickedLines.length}
+                            onClick={() => setGrPhase('D-confirmed')}>Continue</button>
+                          {pickedLines.length > 0 && <span className="cmp-pick-count">{pickedLines.length} of 3 picked</span>}
+                          <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip</button>
+                        </div>
                       )}
                     </>
                   )}
-
-                  {/* E: new goal */}
                   {s.goalStep && grPhase === 'E' && (
                     <div className="gr-section">
                       {goalText && <p className="gr-prev">Your goal: {goalText}</p>}
                       <p className="cmp-both-head" style={{ marginBottom: 0 }}>Rewrite it so it starts from what you care about.</p>
                       <input autoFocus value={newGoal} maxLength={200}
                         placeholder="I want to be calm at home, so I'll write before work."
-                        onChange={(e) => setNewGoal(e.target.value)}
-                        style={{ fontSize: 16 }} aria-label="Your rewritten goal" />
+                        onChange={(e) => setNewGoal(e.target.value)} style={{ fontSize: 16 }} aria-label="Your rewritten goal" />
                       <div className="row">
                         <button type="button" className="primary" disabled={!newGoal.trim() || grSaving} onClick={async () => {
                           setGrSaving(true);
@@ -1349,12 +1305,10 @@ export default function Flow({ mode, id }) {
                           } catch {}
                           setGrSaving(false);
                         }}>Save</button>
-                        <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip →</button>
+                        <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('done')}>Skip</button>
                       </div>
                     </div>
                   )}
-
-                  {/* Result after E */}
                   {s.goalStep && grPhase === 'result' && newGoal && (
                     <div className="gr-section">
                       <div className="gr-result">
@@ -1369,9 +1323,7 @@ export default function Flow({ mode, id }) {
                           <p className="gr-result-text">{newGoal}</p>
                         </div>
                         <div className="row">
-                          <button type="button" className="ghost" onClick={() => {
-                            navigator.clipboard?.writeText(newGoal).catch(() => {});
-                          }}>Copy</button>
+                          <button type="button" className="ghost" onClick={() => { navigator.clipboard?.writeText(newGoal).catch(() => {}); }}>Copy</button>
                           <button type="button" className="textlink" style={{ fontSize: 13 }} onClick={() => setGrPhase('E')}>Edit</button>
                         </div>
                       </div>
@@ -1380,8 +1332,6 @@ export default function Flow({ mode, id }) {
                 </div>
               );
             })()}
-          </div>
-          <div className="side">
             {isMidR2 && (
               <div className="stack" style={{ gap: 14, padding: '12px 0' }}>
                 <p className="sub" style={{ margin: 0 }}>Round 2 is next. Keep this page open.</p>

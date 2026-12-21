@@ -30,7 +30,7 @@ export async function PATCH(req, { params }) {
       await q('update stories set arrow_effect=$2 where id=$1', [params.id, b.arrow_effect]);
     }
     if (typeof b.picked_line === 'string') {
-      await q('update stories set picked_line=$2 where id=$1', [params.id, b.picked_line.trim().slice(0, 80)]);
+      await q('update stories set picked_line=$2 where id=$1', [params.id, b.picked_line.trim().slice(0, 300)]);
     }
     if (typeof b.care === 'string') {
       await q('update stories set care=$2 where id=$1', [params.id, b.care.trim().slice(0, 80)]);
