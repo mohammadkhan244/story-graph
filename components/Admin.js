@@ -11,6 +11,22 @@ async function api(path, method = 'GET', body) {
   return j;
 }
 
+async function streamPost(path, onChunk) {
+  const resp = await fetch(path, { method: 'POST', cache: 'no-store' });
+  if (!resp.ok) { const j = await resp.json().catch(() => ({})); throw new Error(j.error || 'Request failed'); }
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split('\n'); buf = lines.pop();
+    for (const line of lines) { if (line.trim()) { try { onChunk(JSON.parse(line)); } catch {} } }
+  }
+  if (buf.trim()) { try { onChunk(JSON.parse(buf)); } catch {} }
+}
+
 function CopyButton({ text, label, className = 'ghost' }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -24,6 +40,37 @@ function CopyButton({ text, label, className = 'ghost' }) {
       }}>
       {copied ? 'Copied ✓' : label}
     </button>
+  );
+}
+
+function ProgressLog({ run, now }) {
+  if (!run) return null;
+  const { steps, error, running, done, startMs, totalSteps } = run;
+  const pct = error ? 0 : done ? 100 : Math.min(94, Math.round((steps.length / (totalSteps || 4)) * 100));
+  return (
+    <div className="run-log">
+      <div className="run-bar-track"><div className="run-bar-fill" style={{ width: pct + '%' }} /></div>
+      <ul className="run-steps">
+        {steps.map((st, i) => {
+          const isCur = running && !error && i === steps.length - 1;
+          return (
+            <li key={i} className={'run-step ' + (isCur ? 'cur' : 'done')}>
+              <span className="run-step-icon">{isCur ? '' : '✓'}</span>
+              <span>{st.step}</span>
+              {isCur && <span className="run-step-elapsed">{Math.round((now - st.clientMs) / 1000)}s</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {error && (
+        <div className="run-error">
+          <span className="run-err-code">{error.code}</span>
+          <span className="run-err-where">{error.step}</span>
+          <span className="run-err-cause">{error.detail}</span>
+          <CopyButton text={JSON.stringify(error, null, 2)} label="Copy details" className="quiet" />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -113,6 +160,8 @@ export default function Admin() {
   const [missingExpanded, setMissingExpanded] = useState(null); // id of expanded visitor session
   const [makeCardForm, setMakeCardForm] = useState({}); // id -> { title, why, slug }
   const [adminRoundFilter, setAdminRoundFilter] = useState('both');
+  const [axesRun, setAxesRun] = useState(null);
+  const [placeRun, setPlaceRun] = useState(null);
   const loadedFor = useRef(null);
 
   const say = (t, warn = false) => setStatus({ t, warn });
@@ -279,6 +328,9 @@ export default function Admin() {
     return Object.entries(counts).sort(([, a], [, b]) => b - a);
   })();
 
+  const axesBusy = !!(axesRun?.running);
+  const placeBusy = !!(placeRun?.running);
+
   async function act(fn, label) {
     setBusy(true); say(label + '…');
     try { await fn(); await loadDet(selId); await loadList(); }
@@ -286,6 +338,67 @@ export default function Admin() {
     setBusy(false);
   }
   const patch = (body, done) => act(async () => { await api(`/api/admin/sessions/${s.id}`, 'PATCH', body); say(done); }, 'Saving');
+
+  async function runAxes() {
+    if (!s) return;
+    const startMs = Date.now();
+    setAxesRun({ running: true, steps: [], error: null, done: false, startMs, totalSteps: 4 });
+    let hasError = false, lastCands = null, lastPair = null;
+    try {
+      await streamPost(`/api/admin/sessions/${s.id}/axes`, (chunk) => {
+        if (hasError) return;
+        if (chunk.error) {
+          hasError = true;
+          setAxesRun((r) => ({ ...r, running: false, error: chunk }));
+          say(chunk.code + ': ' + chunk.detail, true);
+          return;
+        }
+        if (chunk.step) setAxesRun((r) => ({ ...r, steps: [...r.steps, { step: chunk.step, ms: chunk.ms, clientMs: Date.now() }] }));
+        if (chunk.cands) { lastCands = chunk.cands; lastPair = chunk.pair; }
+      });
+      if (!hasError) {
+        setAxesRun((r) => ({ ...r, running: false, done: true }));
+        if (lastCands) {
+          setCands(lastCands);
+          const [i, k] = lastPair;
+          setAxes({ x: { ...lastCands[i] }, y: { ...lastCands[k] } });
+          say('Axes proposed. Adjust if you like, then save.');
+          await loadDet(selId); await loadList();
+        }
+      }
+    } catch (e) {
+      setAxesRun((r) => ({ ...r, running: false, error: { error: e.message, code: 'AX-00', step: 'Connection', detail: e.message } }));
+      say(e.message, true);
+    }
+  }
+
+  async function runPlace() {
+    if (!s) return;
+    const startMs = Date.now();
+    setPlaceRun({ running: true, steps: [], error: null, done: false, startMs, totalSteps: Math.max(4, stories.length + 3) });
+    let hasError = false, placedCount = 0, totalCount = 0;
+    try {
+      await streamPost(`/api/admin/sessions/${s.id}/place`, (chunk) => {
+        if (hasError) return;
+        if (chunk.error) {
+          hasError = true;
+          setPlaceRun((r) => ({ ...r, running: false, error: chunk }));
+          say(chunk.code + ': ' + chunk.detail, true);
+          return;
+        }
+        if (chunk.step) setPlaceRun((r) => ({ ...r, steps: [...r.steps, { step: chunk.step, ms: chunk.ms, clientMs: Date.now() }] }));
+        if (chunk.placed != null) { placedCount = chunk.placed; totalCount = chunk.total; }
+      });
+      if (!hasError) {
+        setPlaceRun((r) => ({ ...r, running: false, done: true }));
+        if (placedCount > 0) say(`Placed ${placedCount} of ${totalCount}. Drag any dot you disagree with.`);
+        await loadDet(selId); await loadList();
+      }
+    } catch (e) {
+      setPlaceRun((r) => ({ ...r, running: false, error: { error: e.message, code: 'PL-00', step: 'Connection', detail: e.message } }));
+      say(e.message, true);
+    }
+  }
 
   return (
     <main className="wrap">
@@ -531,13 +644,8 @@ export default function Admin() {
 
           {s && (
             <CollapsiblePanel id="axes" title="Find axes of these stories" defaultOpen={false} stack>
-              <button disabled={busy} onClick={() => act(async () => {
-                const j = await api(`/api/admin/sessions/${s.id}/axes`, 'POST');
-                setCands(j.cands);
-                const [i, k] = j.pair;
-                setAxes({ x: { ...j.cands[i] }, y: { ...j.cands[k] } });
-                say('Axes proposed. Adjust if you like, then save.');
-              }, 'Reading the stories for axes')}>Find axes from these stories</button>
+              <button disabled={axesBusy || placeBusy || busy} onClick={runAxes}>Find axes from these stories</button>
+              <ProgressLog run={axesRun} now={now} />
               {['x', 'y'].map((k) => (
                 <div key={k}>
                   <label htmlFor={'sel-' + k}>{k === 'x' ? 'Horizontal axis' : 'Vertical axis'}</label>
@@ -562,11 +670,9 @@ export default function Admin() {
               ))}
               <div className="row">
                 <button className="ghost" disabled={busy || !axesOK || !axesDirty} onClick={() => patch({ axes }, 'Axes saved. Place the stories again to use them.')}>Save axes</button>
-                <button disabled={busy || !s.axes || axesDirty || stories.length === 0} onClick={() => act(async () => {
-                  const j = await api(`/api/admin/sessions/${s.id}/place`, 'POST');
-                  say(`Placed ${j.placed} of ${j.total}. Drag any dot you disagree with.`);
-                }, 'Placing stories')}>Place all stories</button>
+                <button disabled={axesBusy || placeBusy || busy || !s.axes || axesDirty || stories.length === 0} onClick={runPlace}>Place all stories</button>
               </div>
+              <ProgressLog run={placeRun} now={now} />
               {isPrompt && <p className="note">New stories on open prompts are placed immediately as they come in.</p>}
               {s.is_default && !isPrompt && <p className="note">New stories on the default link are placed one at a time on these axes as they come in.</p>}
             </CollapsiblePanel>

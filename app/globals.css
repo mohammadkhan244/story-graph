@@ -710,3 +710,18 @@ footer.foot { max-width: 1000px; margin: 70px auto 0; padding-top: 24px; display
   .steps div { font-size: 12px; }
   .textlink { min-height: 44px; display: inline-flex; align-items: center; padding-top: 0; }
 }
+
+/* ---------- admin run log ---------- */
+.run-log { display: flex; flex-direction: column; gap: 8px; }
+.run-bar-track { height: 2px; background: var(--frame); border-radius: 1px; overflow: hidden; }
+.run-bar-fill { height: 100%; background: var(--sage); border-radius: 1px; transition: width .35s ease; }
+.run-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.run-step { display: flex; align-items: center; gap: 7px; font: 400 12px var(--labelf); letter-spacing: .06em; color: var(--muted); line-height: 1.4; }
+.run-step.done { color: var(--note); }
+.run-step.cur { color: var(--paper); }
+.run-step-icon { width: 14px; flex-shrink: 0; color: var(--sage); font-size: 11px; }
+.run-step-elapsed { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
+.run-error { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; padding: 8px 10px; background: rgba(175,190,177,.05); border: 1px solid var(--frame); border-radius: 6px; }
+.run-err-code { font: 700 11px var(--labelf); letter-spacing: .1em; color: var(--sage); }
+.run-err-where { font: 400 12px var(--body); color: var(--note); }
+.run-err-cause { font: 400 12px var(--body); color: var(--muted); flex: 1 1 100%; margin-top: 2px; }
