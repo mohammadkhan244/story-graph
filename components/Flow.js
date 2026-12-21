@@ -977,17 +977,22 @@ export default function Flow({ mode, id }) {
       {stage === 'mark' && mine && (
         <section className="stage">
           <div className="stage-head" style={{ marginBottom: 16 }}>
-            {s.rounds?.[1]?.label && <p className="kicker">{s.rounds[1].label}</p>}
-            <h3>Tap the lines you'd want to keep.</h3>
+            <p className="kicker">Your first story</p>
+            <h3>Which of these would you still want if the goal never happened?</h3>
+            <p className="sub" style={{ marginTop: 6 }}>Tap 2 or 3. These are what we'll test next.</p>
           </div>
           <div className="mark-list">
             {splitSentences(mine.story.body).map((sentence, i) => {
               const isSel = markedLines.includes(sentence);
+              const atLimit = markedLines.length >= 3;
+              const dimmed = atLimit && !isSel;
               return (
-                <button key={i} type="button" className={'mark-row' + (isSel ? ' selected' : '')}
+                <button key={i} type="button"
+                  className={'mark-row' + (isSel ? ' selected' : '') + (dimmed ? ' dimmed' : '')}
+                  disabled={dimmed}
                   onClick={() => setMarkedLines((prev) => {
                     if (prev.includes(sentence)) return prev.filter((s) => s !== sentence);
-                    if (prev.length >= 8) return prev;
+                    if (prev.length >= 3) return prev;
                     return [...prev, sentence];
                   })}>
                   {isSel && <span className="mark-check" aria-hidden="true">✓</span>}
@@ -997,8 +1002,8 @@ export default function Flow({ mode, id }) {
             })}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 16 }}>
-            <button className="big primary" type="button" onClick={() => {
-              const marked = markedLines.slice(0, 8);
+            <button className="big primary" type="button" disabled={markedLines.length < 1} onClick={() => {
+              const marked = markedLines.slice(0, 3);
               ls.set(marksKey, marked);
               marksDoneRef.current = true;
               if (marked.length > 0) {
@@ -1009,7 +1014,7 @@ export default function Flow({ mode, id }) {
               }
               setR2Open(false);
               setStage('write2');
-            }}>Continue →</button>
+            }}>Continue {markedLines.length > 0 ? `(${markedLines.length} of 3 picked)` : ''} →</button>
             <button className="textlink" type="button" onClick={() => {
               ls.set(marksKey, []);
               marksDoneRef.current = true;

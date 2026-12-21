@@ -597,6 +597,7 @@ footer.foot { max-width: 1000px; margin: 70px auto 0; padding-top: 24px; display
 .mark-row.selected { background: rgba(121,153,139,.14); }
 .mark-check { color: var(--sage); font-size: 15px; line-height: 1.5; flex-shrink: 0; }
 .mark-text { flex: 1; }
+.mark-row.dimmed { opacity: 0.35; cursor: default; }
 /* Collapsed "Lines you marked" in write2 */
 .marks-collapse { border: 1px solid var(--frame); border-radius: 8px; margin: 0 0 14px; overflow: hidden; }
 .marks-collapse summary { cursor: pointer; padding: 10px 14px; font: 600 12px var(--labelf); letter-spacing: .12em; text-transform: uppercase; color: var(--label); list-style: none; display: flex; justify-content: space-between; align-items: center; }
