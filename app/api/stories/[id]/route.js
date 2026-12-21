@@ -49,6 +49,8 @@ export async function PATCH(req, { params }) {
         if (!storyForMarks.body.includes(item)) return NextResponse.json({ error: 'Marked line not found in story body' }, { status: 400 });
       }
       await q('update stories set marked=$2 where id=$1', [params.id, JSON.stringify(b.marked)]);
+      const savedCheck = (await q('select marked from stories where id=$1', [params.id]))[0];
+      console.log('[MARK-A] saved marked on story', params.id, ':', JSON.stringify(savedCheck?.marked));
     }
     if (b.retry_flip) {
       const story = (await q('select * from stories where id=$1 and token_hash=$2', [params.id, hashToken(b.token)]))[0];

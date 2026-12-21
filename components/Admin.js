@@ -521,6 +521,14 @@ export default function Admin() {
                 </div>
               )}
 
+              {/* Two-round sessions: reset to round 1 */}
+              {!s.is_default && !isPrompt && isTwoRound && (
+                <div>
+                  <Armed label="Reset to Round 1" armedLabel="Tap again to confirm" disabled={busy} onConfirm={() => patch({ back_to_round1: true }, 'Reset to Round 1.')} />
+                  <p className="note" style={{ marginTop: 6 }}>Stories are kept. Use before a live session.</p>
+                </div>
+              )}
+
               {/* Prompt-only: create session from this prompt */}
               {isPrompt && (
                 <div>
