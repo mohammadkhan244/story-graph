@@ -68,7 +68,7 @@ export async function PATCH(req, { params }) {
             }
             await q('update stories set flip=$2 where id=$1', [params.id, JSON.stringify(flip)]);
             return NextResponse.json({ ok: true, flip });
-          } catch (e) { console.error('retry_flip error:', e.message || String(e)); return NextResponse.json({ ok: false, flip: null }); }
+          } catch (e) { console.error('[CMP-02]', e.status, e.message || String(e), (e.reply || '').slice(0, 300)); return NextResponse.json({ ok: false, flip: null }); }
         }
       }
       return NextResponse.json({ ok: true, flip: story?.flip || null });
