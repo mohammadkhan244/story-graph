@@ -333,10 +333,9 @@ export default function Flow({ mode, id }) {
             if (savedMarks2 !== null) {
               if (Array.isArray(savedMarks2)) setMarkedLines(savedMarks2);
               marksDoneRef.current = true;
-              setStage('write2');
-            } else {
-              setStage('mark');
             }
+            // No R1 story — skip mark stage entirely
+            setStage('write2');
           }
           return;
         }
@@ -408,8 +407,9 @@ export default function Flow({ mode, id }) {
           // Mid-R1 write, name or placing: keep stage, r2Open warning handles display
           if (['write', 'name', 'placing'].includes(prev)) return prev;
           // map, think, end, closed, waiting, scene → go to mark or write2
+          const hasMine = !!(ls.get(mineKey));
           const marksChecked = marksDoneRef.current || ls.get(marksKey) !== null;
-          return marksChecked ? 'write2' : 'mark';
+          return (hasMine && !marksChecked) ? 'mark' : 'write2';
         });
         return;
       }
@@ -658,6 +658,9 @@ export default function Flow({ mode, id }) {
       setTimeout(() => drawAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
     }
   }, [grPhase]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (stage === 'mark' && !mine) setStage('write2');
+  }, [stage, mine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function fetchPersonalizedQuestions(body) {
     if (!mine) return;
@@ -1018,13 +1021,14 @@ export default function Flow({ mode, id }) {
         </section>
       )}
 
-      {stage === 'write2' && (
+      {(stage === 'write2' || (stage === 'mark' && !mine)) && (
         <section className="stage">
           <div className="stage-head" style={{ marginBottom: 10 }}>
             {s.rounds?.[1]?.label && <p className="kicker">{s.rounds[1].label}</p>}
             {(s.rounds?.[1]?.prompt || s.bigQuestion || dec.q) && (
               <p className="scene">{s.rounds?.[1]?.prompt || s.bigQuestion || dec.q}</p>
             )}
+            {!mine && <p className="note" style={{ marginTop: 6 }}>You missed Round 1, so there's no comparison this time.</p>}
             <p className="anchor">{ANCHOR}</p>
           </div>
           {timerBanner && <div className="timer-banner" role="status" aria-live="polite">{timerBanner}</div>}
