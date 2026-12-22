@@ -664,12 +664,20 @@ export default function Admin() {
                 <div key={k}>
                   <label htmlFor={'sel-' + k}>{k === 'x' ? 'Horizontal axis' : 'Vertical axis'}</label>
                   <select id={'sel-' + k} value={cands.findIndex((c) => c.name === axes[k].name && c.low === axes[k].low && c.high === axes[k].high)}
-                    onChange={(e) => { const c = cands[+e.target.value]; if (c) setAxes({ ...axes, [k]: { ...c } }); }}>
-                    <option value={-1}>Custom</option>
+                    onChange={(e) => {
+                      const v = +e.target.value;
+                      if (v === -1) {
+                        setAxes({ ...axes, [k]: { ...emptyAxis } });
+                        setTimeout(() => document.getElementById('ax-name-' + k)?.focus(), 0);
+                      } else {
+                        const c = cands[v]; if (c) setAxes({ ...axes, [k]: { ...c } });
+                      }
+                    }}>
+                    <option value={-1}>Custom (type below)</option>
                     {cands.map((c, i) => <option key={i} value={i}>{c.name}: {c.low} / {c.high}</option>)}
                   </select>
                   <div className="stack" style={{ marginTop: 6, gap: 8 }}>
-                    <input aria-label="Axis name" placeholder="Axis name" value={axes[k].name} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], name: e.target.value, why: '' } })} />
+                    <input id={'ax-name-' + k} aria-label="Axis name" placeholder="Axis name" value={axes[k].name} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], name: e.target.value, why: '' } })} />
                     <div className="two">
                       <input aria-label="Low pole" placeholder={k === 'x' ? 'Left pole' : 'Bottom pole'} value={axes[k].low} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], low: e.target.value, why: '' } })} />
                       <input aria-label="High pole" placeholder={k === 'x' ? 'Right pole' : 'Top pole'} value={axes[k].high} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], high: e.target.value, why: '' } })} />
