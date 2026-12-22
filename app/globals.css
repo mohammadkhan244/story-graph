@@ -188,7 +188,7 @@ textarea.page { min-height: 46vh; font: 400 20px/1.65 var(--title); background: 
 
 /* map */
 .mapwrap { background: var(--ink-2); border: 1px solid var(--frame); border-radius: 14px; padding: 10px; overflow: visible; }
-svg.map { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; }
+svg.map { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; overflow: visible; }
 svg.map.drawing { cursor: crosshair; touch-action: none; }
 .map .bgdot { fill: #344245; opacity: .6; }
 .map .dot { cursor: pointer; }
@@ -204,7 +204,7 @@ svg.map.drawing { cursor: crosshair; touch-action: none; }
 /* Map layout — flex column, with axis boxes and quad titles outside SVG */
 .map-layout { display: flex; flex-direction: column; gap: 0; }
 .map-with-axes { display: flex; align-items: center; gap: 10px; }
-.map-axis-box-container { position: relative; flex: 1; min-width: 0; }
+.map-axis-box-container { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .map-axis-box {
   background: #f7eec3; color: #0c1012;
   font: 700 14px/1 var(--body); padding: 7px 12px; border-radius: 6px;
@@ -212,11 +212,9 @@ svg.map.drawing { cursor: crosshair; touch-action: none; }
 }
 .map-axis-box-container .map-axis-top,
 .map-axis-box-container .map-axis-bottom {
-  position: absolute; left: 50%; transform: translateX(-50%);
-  z-index: 10; pointer-events: none;
+  pointer-events: none; max-width: calc(100% - 8px);
+  white-space: normal; text-align: center; word-break: break-word;
 }
-.map-axis-box-container .map-axis-top { transform: translate(-50%, -50%); }
-.map-axis-box-container .map-axis-bottom { bottom: 4.375%; transform: translate(-50%, 50%); }
 .map-axis-sides-mobile { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .map-axis-sides-mobile .map-axis-box { font-size: 13px; padding: 5px 10px; }
 
@@ -239,10 +237,8 @@ svg.map.drawing { cursor: crosshair; touch-action: none; }
 @media (max-width: 640px) {
   .map-qt-name { font-size: 15px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .map-axis-side-left, .map-axis-side-right { display: none; }
-  /* Push y-axis labels outside the plot so they don't cover dots */
-  .map-axis-box-container { padding-top: 32px; padding-bottom: 32px; }
-  .map-axis-box-container .map-axis-top { top: 0; transform: translateX(-50%); max-width: calc(100% - 8px); white-space: normal; text-align: center; word-break: break-word; }
-  .map-axis-box-container .map-axis-bottom { bottom: 0; transform: translateX(-50%); max-width: calc(100% - 8px); white-space: normal; text-align: center; word-break: break-word; }
+  .map-axis-box-container .map-axis-top,
+  .map-axis-box-container .map-axis-bottom { font-size: 13px; padding: 5px 10px; }
 }
 /* Mobile x-axis row: allow boxes to shrink and wrap so long labels don't overflow */
 .map-axis-sides-mobile .map-axis-box { font-size: 12px; padding: 5px 10px; flex-shrink: 1; min-width: 0; white-space: normal; word-break: break-word; }

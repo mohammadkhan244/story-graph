@@ -173,7 +173,7 @@ function QuadTitle({ qt, side, isMobile }) {
 export default function StoryMap({
   axes, quads, quadrants: quadrantsProp, points = [], background = [], youId, youId2, selId, onSelect, onMove,
   arrowFor, onArrow, showArrows = true, showLabels = true, reveal = false, big = false,
-  pastArrowEnds, whatIfFor, whatIfTo, sessionRoles,
+  pastArrowEnds, whatIfFor, whatIfTo, sessionRoles, hideHint,
 }) {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
@@ -236,24 +236,58 @@ export default function StoryMap({
   const ordered = [...displayPoints].sort((a, b) => (a.id === youId) - (b.id === youId));
   const { shape } = signalColors(points);
 
-  /* Label visibility: YOU always, others on hover/tap/select; presenter showLabels=all */
-  function showLabel(p) {
-    if (p.id === youId || p.id === youId2) return true;
-    if (p.isTest) return true;
-    if (isMobile) return tapLabel === p.id;
-    return showLabels || hovered === p.id || selId === p.id;
-  }
-
   /* Clamp label x so it doesn't overflow the plot */
   function labelCx(x, labelText) {
     const tw = (labelText.length * 7 + 12);
     return Math.min(W - M - tw / 2, Math.max(M + tw / 2, px(x)));
   }
 
-  const n = points.length;
+  /* Label overlap suppression — only computed when showLabels is true (all labels visible) */
+  const labelOvr = {}; // id -> {nudge: number} | {hidden: true}
+  if (showLabels && !isMobile) {
+    const LH = 14;
+    const placed = [];
+    const getBox = (p, nudgeY) => {
+      const isYou = p.id === youId, isY2 = p.id === youId2;
+      const lt = isYou ? 'YOU 1' : isY2 ? 'YOU 2' : (p.isTest ? 'TEST' : short(p.label || '', 20));
+      if (!lt) return null;
+      const tw = lt.length * 7 + 12;
+      const cx = labelCx(p.x, lt);
+      const baseY = py(p.y) + (isYou ? 28 : -18) + (nudgeY || 0);
+      return { x1: cx - tw / 2, x2: cx + tw / 2, y1: baseY - LH / 2, y2: baseY + LH / 2 };
+    };
+    const hits = (a, b) => a && b && a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+    for (const p of ordered) {
+      if (p.x == null || p.y == null) continue;
+      if (p.id === youId || p.id === youId2 || p.isTest) {
+        const b = getBox(p, 0); if (b) placed.push(b); continue;
+      }
+      const b0 = getBox(p, 0);
+      if (!b0) continue;
+      if (!placed.some(b => hits(b0, b))) { placed.push(b0); }
+      else {
+        const bUp = getBox(p, -LH);
+        if (bUp && !placed.some(b => hits(bUp, b))) { labelOvr[p.id] = { nudge: -LH }; placed.push(bUp); }
+        else {
+          const bDn = getBox(p, LH);
+          if (bDn && !placed.some(b => hits(bDn, b))) { labelOvr[p.id] = { nudge: LH }; placed.push(bDn); }
+          else { labelOvr[p.id] = { hidden: true }; }
+        }
+      }
+    }
+  }
 
-  /* Percentage of M within the SVG viewBox, used for axis box positioning */
-  const mPct = `${(M / W * 100).toFixed(3)}%`;
+  /* Label visibility: YOU always, others on hover/tap/select; presenter showLabels=all */
+  function showLabel(p) {
+    if (p.id === youId || p.id === youId2) return true;
+    if (p.isTest) return true;
+    if (isMobile) return tapLabel === p.id;
+    if (hovered === p.id || selId === p.id) return true;
+    if (labelOvr[p.id]?.hidden) return false;
+    return showLabels || selId === p.id;
+  }
+
+  const n = points.length;
 
   return (
     <div className="map-layout" ref={containerRef} onClick={() => { tapLabel && setTapLabel(null); pairSel && setPairSel(null); }}>
@@ -277,7 +311,7 @@ export default function StoryMap({
 
         <div className="map-axis-box-container">
           {axes && ay.high && (
-            <div className="map-axis-box map-axis-top" style={{ top: mPct }}>↑ {ay.high}</div>
+            <div className="map-axis-box map-axis-top">↑ {ay.high}</div>
           )}
 
           <svg ref={svgRef}
@@ -438,7 +472,7 @@ export default function StoryMap({
                     <text
                       className={'dlab' + ((you || youR2) ? ' me' : testDot ? ' test' : '')}
                       textAnchor="middle"
-                      y={you ? 28 : (isMobile ? -18 : -18)}
+                      y={(you ? 28 : -18) + (labelOvr[p.id]?.nudge || 0)}
                       style={{ fontSize: 11 }}>
                       <tspan x={lcx}>{labelText}</tspan>
                     </text>
@@ -449,7 +483,7 @@ export default function StoryMap({
           </svg>
 
           {axes && ay.low && (
-            <div className="map-axis-box map-axis-bottom" style={{ bottom: mPct }}>↓ {ay.low}</div>
+            <div className="map-axis-box map-axis-bottom">↓ {ay.low}</div>
           )}
         </div>
 
@@ -480,7 +514,7 @@ export default function StoryMap({
       <Legend points={displayPoints} sessionRoles={sessionRoles} />
 
       {/* Hint text */}
-      {onSelect && (
+      {onSelect && !hideHint && (
         <p className="note map-hint">Tap any dot to see whose story it is.</p>
       )}
     </div>

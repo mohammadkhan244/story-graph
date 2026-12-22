@@ -151,6 +151,7 @@ export default function MapView({ id }) {
           showArrows={showArrows}
           showLabels
           reveal
+          hideHint
           arrowFor={drawing ? sel : null}
           onArrow={drawing ? ((_dotId, xy) => { setWhatIfArrow(xy); setWhatIfDrawing(false); }) : undefined}
           whatIfFor={showWi ? sel : null}
@@ -159,7 +160,7 @@ export default function MapView({ id }) {
         />
 
         {!sel && storyCount > 0 && (
-          <p className="note" style={{ marginTop: 12, textAlign: 'center' }}>Tap a dot to read their story and explore what questions they faced.</p>
+          <p className="note" style={{ marginTop: 12, textAlign: 'center' }}>Tap a dot to read their story.</p>
         )}
 
         {selP && (
