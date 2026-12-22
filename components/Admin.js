@@ -38,7 +38,7 @@ function CopyButton({ text, label, className = 'ghost' }) {
           setTimeout(() => setCopied(false), 2000);
         }).catch(() => {});
       }}>
-      {copied ? 'Copied ✓' : label}
+      {copied ? 'Copied' : label}
     </button>
   );
 }
@@ -502,10 +502,16 @@ export default function Admin() {
 
           {s && (
             <CollapsiblePanel id="this-session" title={isPrompt ? 'Open prompt' : s.is_default ? 'Default link' : 'This session'} defaultOpen={true} stack>
-              <div className="row">
-                <input readOnly value={link} aria-label="Share link" onFocus={(e) => e.target.select()} />
-                <CopyButton text={link} label="Copy link" />
-                <CopyButton text={`${origin}/m/${s.id}`} label="Copy view link" />
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                <input readOnly value={link} aria-label="Share link" onFocus={(e) => e.target.select()} style={{ flex: '1 1 180px', minWidth: 0 }} />
+                <div className="copy-btn-group">
+                  <CopyButton text={link} label="Copy writing link" />
+                  <p className="note" style={{ margin: '3px 0 0', fontSize: 12 }}>Share with participants. They write here.</p>
+                </div>
+                <div className="copy-btn-group">
+                  <CopyButton text={`${origin}/m/${s.id}`} label="Copy map-only link" />
+                  <p className="note" style={{ margin: '3px 0 0', fontSize: 12 }}>Share after the session. View only, no writing.</p>
+                </div>
                 <a className="textlink" href={`/present/${s.id}`} target="_blank" rel="noreferrer">Open presenter screen ↗</a>
               </div>
               <div className={'status' + (isOpen ? ' ok' : '')}>

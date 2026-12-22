@@ -18,7 +18,7 @@ function CopyButton({ text, label, className = 'ghost' }) {
           setTimeout(() => setCopied(false), 2000);
         }).catch(() => {});
       }}>
-      {copied ? 'Copied ✓' : label}
+      {copied ? 'Copied' : label}
     </button>
   );
 }
@@ -198,7 +198,10 @@ export default function Presenter({ id }) {
               <div className="stack" style={{ gap: 6 }}>
                 <span className="kicker">Join on your phone</span>
                 <span className="url">{link.replace(/^https?:\/\//, '')}</span>
-                <CopyButton text={`${window.location.origin}/m/${id}`} label="Copy view link" />
+                <div className="copy-btn-group">
+                  <CopyButton text={`${window.location.origin}/m/${id}`} label="Copy map-only link" />
+                  <p className="note" style={{ margin: '3px 0 0', fontSize: 12 }}>Share after the session. View only, no writing.</p>
+                </div>
               </div>
             </div>
           )}
