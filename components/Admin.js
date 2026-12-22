@@ -660,36 +660,66 @@ export default function Admin() {
             <CollapsiblePanel id="axes" title="Find axes of these stories" defaultOpen={false} stack>
               <button disabled={axesBusy || placeBusy || busy} onClick={runAxes}>Find axes from these stories</button>
               <ProgressLog run={axesRun} now={now} />
-              {['x', 'y'].map((k) => (
-                <div key={k}>
-                  <label htmlFor={'sel-' + k}>{k === 'x' ? 'Horizontal axis' : 'Vertical axis'}</label>
-                  <select id={'sel-' + k} value={cands.findIndex((c) => c.name === axes[k].name && c.low === axes[k].low && c.high === axes[k].high)}
-                    onChange={(e) => {
-                      const v = +e.target.value;
-                      if (v === -1) {
-                        setAxes({ ...axes, [k]: { ...emptyAxis } });
-                        setTimeout(() => document.getElementById('ax-name-' + k)?.focus(), 0);
-                      } else {
-                        const c = cands[v]; if (c) setAxes({ ...axes, [k]: { ...c } });
-                      }
-                    }}>
-                    <option value={-1}>Custom (type below)</option>
-                    {cands.map((c, i) => <option key={i} value={i}>{c.name}: {c.low} / {c.high}</option>)}
-                  </select>
-                  <div className="stack" style={{ marginTop: 6, gap: 8 }}>
-                    <input id={'ax-name-' + k} aria-label="Axis name" placeholder="Axis name" value={axes[k].name} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], name: e.target.value, why: '' } })} />
-                    <div className="two">
-                      <input aria-label="Low pole" placeholder={k === 'x' ? 'Left pole' : 'Bottom pole'} value={axes[k].low} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], low: e.target.value, why: '' } })} />
-                      <input aria-label="High pole" placeholder={k === 'x' ? 'Right pole' : 'Top pole'} value={axes[k].high} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], high: e.target.value, why: '' } })} />
+              {['x', 'y'].map((k) => {
+                const poleLabel = (side) => ({
+                  display: 'block', font: '600 11px var(--labelf)', letterSpacing: '.1em',
+                  textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 4,
+                });
+                const preview = (() => {
+                  const parts = [];
+                  if (axes[k].low) parts.push(axes[k].low);
+                  if (axes[k].name) { if (parts.length) parts.push('←'); parts.push(axes[k].name); }
+                  if (axes[k].high) { if (axes[k].name || axes[k].low) parts.push('→'); parts.push(axes[k].high); }
+                  return parts.join(' ');
+                })();
+                return (
+                  <div key={k}>
+                    <label htmlFor={'sel-' + k}>{k === 'x' ? 'Horizontal axis' : 'Vertical axis'}</label>
+                    <select id={'sel-' + k} value={cands.findIndex((c) => c.name === axes[k].name && c.low === axes[k].low && c.high === axes[k].high)}
+                      onChange={(e) => {
+                        const v = +e.target.value;
+                        if (v === -1) {
+                          setAxes({ ...axes, [k]: { ...emptyAxis } });
+                          setTimeout(() => document.getElementById('ax-name-' + k)?.focus(), 0);
+                        } else {
+                          const c = cands[v]; if (c) setAxes({ ...axes, [k]: { ...c } });
+                        }
+                      }}>
+                      <option value={-1}>Custom (type below)</option>
+                      {cands.map((c, i) => <option key={i} value={i}>{c.name}: {c.low} / {c.high}</option>)}
+                    </select>
+                    <div className="stack" style={{ marginTop: 6, gap: 8 }}>
+                      <input id={'ax-name-' + k} aria-label="Axis name" placeholder="Axis name" value={axes[k].name} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], name: e.target.value, why: '' } })} />
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ flex: '1 1 155px', minWidth: 0 }}>
+                          <span style={poleLabel()}>{k === 'x' ? '← Left' : '↓ Bottom'}</span>
+                          <input aria-label="Low pole" placeholder={k === 'x' ? 'Left pole' : 'Bottom pole'} value={axes[k].low} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], low: e.target.value, why: '' } })} />
+                        </div>
+                        <div style={{ flex: '1 1 155px', minWidth: 0 }}>
+                          <span style={poleLabel()}>{k === 'x' ? 'Right →' : 'Top ↑'}</span>
+                          <input aria-label="High pole" placeholder={k === 'x' ? 'Right pole' : 'Top pole'} value={axes[k].high} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], high: e.target.value, why: '' } })} />
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ flex: '1 1 155px', minWidth: 0 }}>
+                          <span style={poleLabel()}>{k === 'x' ? 'Left description' : 'Bottom description'}</span>
+                          <input aria-label="Low description" placeholder="Description (optional)" value={axes[k].lowDesc || ''} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], lowDesc: e.target.value } })} />
+                        </div>
+                        <div style={{ flex: '1 1 155px', minWidth: 0 }}>
+                          <span style={poleLabel()}>{k === 'x' ? 'Right description' : 'Top description'}</span>
+                          <input aria-label="High description" placeholder="Description (optional)" value={axes[k].highDesc || ''} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], highDesc: e.target.value } })} />
+                        </div>
+                      </div>
                     </div>
-                    <div className="two">
-                      <input aria-label="Low description" placeholder="Low pole description (optional)" value={axes[k].lowDesc || ''} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], lowDesc: e.target.value } })} style={{ fontSize: 13 }} />
-                      <input aria-label="High description" placeholder="High pole description (optional)" value={axes[k].highDesc || ''} onChange={(e) => setAxes({ ...axes, [k]: { ...axes[k], highDesc: e.target.value } })} style={{ fontSize: 13 }} />
-                    </div>
+                    {preview && (
+                      <p style={{ marginTop: 8, font: '700 12px/1 var(--body)', background: '#f7eec3', color: '#0c1012', display: 'inline-block', padding: '5px 10px', borderRadius: 4 }}>
+                        {preview}
+                      </p>
+                    )}
+                    {axes[k].why && <p className="why">{axes[k].why}</p>}
                   </div>
-                  {axes[k].why && <p className="why">{axes[k].why}</p>}
-                </div>
-              ))}
+                );
+              })}
               <div className="row">
                 <button className="ghost" disabled={busy || !axesOK || !axesDirty} onClick={() => patch({ axes }, 'Axes saved. Place the stories again to use them.')}>Save axes</button>
                 <button disabled={axesBusy || placeBusy || busy || !s.axes || axesDirty || stories.length === 0} onClick={runPlace}>Place all stories</button>
